@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cisco Firewall Dashboard</title>
+<meta name="description" content="Filterable explorer for the Cisco Secure Firewall portfolio with an independent-test head-to-head against Palo Alto Networks and Fortinet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one sticky filter bar scopes a single-column flow of panels (KPI row, two charts, cards/table), followed by the head-to-head section. Datasheet vernacular: condensed display headings, Plex for running text, Plex Mono for model numbers and figures. */
+:root{
+  --bg:#f3f6fa; --surface:#ffffff; --surface-2:#e9eef5; --ink:#0d1b2a; --ink-2:#3b4a5a; --muted:#6a7889;
+  --line:#d6dee8; --line-2:#c3cdd9; --grid:#e6ebf1;
+  --accent:#2a78d6; --accent-strong:#1c5cab; --accent-soft:#dce9f9; --accent-tint:#9ec5f4; --accent-ink:#ffffff;
+  --rival:#8492a0; --rival-tint:#c9d1da; --rival-soft:#eef1f5;
+  --font-display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
+  --font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --radius:6px; --shadow:0 1px 2px rgba(13,27,42,.06);
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e141c; --surface:#151d27; --surface-2:#1c2632; --ink:#f1f5f9; --ink-2:#c3ccd7; --muted:#8b98a7;
+    --line:#27333f; --line-2:#334253; --grid:#1f2a36;
+    --accent:#3987e5; --accent-strong:#6da7ec; --accent-soft:#1a3250; --accent-tint:#1c5cab; --accent-ink:#ffffff;
+    --rival:#6b7682; --rival-tint:#3a4552; --rival-soft:#1b232d;
+    --shadow:0 1px 2px rgba(0,0,0,.4);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e141c; --surface:#151d27; --surface-2:#1c2632; --ink:#f1f5f9; --ink-2:#c3ccd7; --muted:#8b98a7;
+  --line:#27333f; --line-2:#334253; --grid:#1f2a36;
+  --accent:#3987e5; --accent-strong:#6da7ec; --accent-soft:#1a3250; --accent-tint:#1c5cab; --accent-ink:#ffffff;
+  --rival:#6b7682; --rival-tint:#3a4552; --rival-soft:#1b232d;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+a{color:var(--accent-strong)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding-block:0 48px;padding-inline:16px}
+h1,h2,h3{font-family:var(--font-display);font-weight:600;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(40px,6vw,64px);letter-spacing:-.01em}
+h2{font-size:clamp(26px,3.4vw,36px)}
+h3{font-size:22px}
+p{margin:0}
+.eyebrow{font-family:var(--font-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.mono{font-family:var(--font-mono)}
+.muted{color:var(--muted)}
+.tnum{font-variant-numeric:tabular-nums}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* masthead */
+.masthead{display:grid;grid-template-columns:1fr auto;gap:16px 24px;align-items:end;padding-block:32px 20px;border-bottom:1px solid var(--line)}
+.masthead .lead{max-width:68ch;color:var(--ink-2);font-size:17px;margin-top:10px}
+.masthead .meta{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;font-size:13px;color:var(--muted)}
+.masthead .meta span::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:8px;vertical-align:middle}
+.toolbar{display:flex;gap:8px;align-items:center;justify-self:end}
+.btn{font:inherit;font-size:13px;font-weight:500;color:var(--ink);background:var(--surface);border:1px solid var(--line-2);border-radius:var(--radius);padding:7px 12px;cursor:pointer;line-height:1.2}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{background:var(--accent-strong);border-color:var(--accent-strong)}
+.btn[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+
+/* kpi row */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:20px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow);min-width:0}
+.kpi .label{font-size:13px;color:var(--ink-2)}
+.kpi .value{font-size:34px;font-weight:600;line-height:1.1;margin-top:6px;letter-spacing:-.01em}
+.kpi .value small{font-size:16px;font-weight:500;color:var(--ink-2);margin-left:4px}
+.kpi .src{font-size:12px;color:var(--muted);margin-top:6px}
+
+section{margin-top:40px}
+.section-head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:8px 24px;margin-bottom:14px}
+.section-head p{color:var(--ink-2);max-width:72ch}
+
+/* filters */
+.filters{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 14px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.filters .group{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.filters .group > .glabel{font-size:12px;color:var(--muted);letter-spacing:.04em;text-transform:uppercase;margin-right:2px;font-family:var(--font-mono)}
+.chip{font:inherit;font-size:13px;color:var(--ink-2);background:var(--surface-2);border:1px solid transparent;border-radius:999px;padding:4px 11px;cursor:pointer;line-height:1.3;white-space:nowrap}
+.chip:hover{border-color:var(--line-2)}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.search{font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line-2);border-radius:var(--radius);padding:7px 10px;min-width:200px}
+.search::placeholder{color:var(--muted)}
+.range{display:flex;align-items:center;gap:8px}
+.range input[type=range]{accent-color:var(--accent);width:150px}
+.range output{font-family:var(--font-mono);font-size:13px;color:var(--ink-2);min-width:7ch}
+.filters .spacer{flex:1}
+.count{font-size:13px;color:var(--muted)}
+.count strong{color:var(--ink);font-weight:600}
+
+/* charts */
+.charts{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:12px;margin-top:12px;align-items:start}
+@media (max-width:860px){.charts{grid-template-columns:1fr}}
+figure{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 16px 10px;min-width:0;position:relative}
+figure figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;align-items:baseline;margin-bottom:8px}
+figure figcaption h3{font-size:20px}
+figure figcaption .sub{font-size:12.5px;color:var(--muted)}
+figure svg{display:block;width:100%;height:auto;overflow:visible}
+.axis text{fill:var(--muted);font-family:var(--font-mono);font-size:11px}
+.axis line{stroke:var(--grid);stroke-width:1}
+.axis .base{stroke:var(--line-2)}
+.rowlab{fill:var(--ink-2);font-size:12.5px;font-family:var(--font-body)}
+.rowlab.strong{fill:var(--ink);font-weight:500}
+.vallab{fill:var(--ink);font-family:var(--font-mono);font-size:11.5px}
+.mark{fill:var(--accent)}
+.mark-line{stroke:var(--accent);stroke-width:2;stroke-linecap:round}
+.mark-ring{stroke:var(--surface);stroke-width:2}
+.hit{fill:transparent;cursor:pointer}
+.row:hover .mark,.row:focus .mark{fill:var(--accent-strong)}
+.row:hover .mark-line,.row:focus .mark-line{stroke:var(--accent-strong)}
+.row.dim .mark{fill:var(--rival-tint)}
+.row.dim .mark-line{stroke:var(--rival-tint)}
+.row.dim .rowlab{fill:var(--muted)}
+.row.active .rowlab{fill:var(--ink);font-weight:600}
+.row:focus{outline:none}
+.tip{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12.5px;line-height:1.4;padding:8px 10px;border-radius:6px;max-width:260px;box-shadow:0 4px 14px rgba(0,0,0,.25);opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
+.tip.on{opacity:1;transform:none}
+.tip b{font-weight:600;font-size:13.5px}
+.tip .k{opacity:.75}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--ink-2);margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:2px}
+.legend i.cisco{background:var(--accent)}
+.legend i.cisco-off{background:var(--accent-tint)}
+.legend i.rival{background:var(--rival)}
+.legend i.rival-off{background:var(--rival-tint)}
+.chart-note{font-size:12px;color:var(--muted);margin-top:8px}
+
+/* results */
+.results-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:22px;margin-bottom:10px}
+.results-head .right{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line-2);border-radius:var(--radius);overflow:hidden}
+.seg button{font:inherit;font-size:13px;background:var(--surface);color:var(--ink-2);border:0;padding:6px 12px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+select.sort{font:inherit;font-size:13px;color:var(--ink);background:var(--surface);border:1px solid var(--line-2);border-radius:var(--radius);padding:6px 8px}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;align-items:start}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0;border-top:3px solid var(--accent)}
+.card.active{box-shadow:0 0 0 2px var(--accent)}
+.card .top{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.card .series{font-family:var(--font-mono);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.card .form{font-size:11.5px;color:var(--ink-2);background:var(--surface-2);border-radius:999px;padding:2px 8px;white-space:nowrap}
+.card h3{font-size:24px}
+.card .big{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.card .big .v{font-family:var(--font-display);font-weight:600;font-size:40px;line-height:1}
+.card .big .u{font-size:14px;color:var(--ink-2)}
+.card .big .l{font-size:12.5px;color:var(--muted);margin-left:auto}
+.card .big.elastic .v{font-size:26px;line-height:1.2}
+.mini{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;margin:0;font-size:13px}
+.mini div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--grid);padding-bottom:3px}
+.mini dt{color:var(--muted)}
+.mini dd{margin:0;font-family:var(--font-mono);font-size:12.5px;color:var(--ink)}
+.caps{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0}
+.caps li{font-size:11.5px;color:var(--ink-2);background:var(--surface-2);border-radius:4px;padding:2px 7px}
+.caps li.hl{background:var(--accent-soft);color:var(--ink)}
+.card details{margin-top:auto;border-top:1px solid var(--line);padding-top:8px}
+.card summary{cursor:pointer;font-size:13px;color:var(--accent-strong);font-weight:500;list-style:none}
+.card summary::-webkit-details-marker{display:none}
+.card summary::after{content:" ↓";font-family:var(--font-mono)}
+.card details[open] summary::after{content:" ↑"}
+.card .full{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:8px 0 0;font-size:12.5px}
+.card .full dt{color:var(--muted)}
+.card .full dd{margin:0;color:var(--ink);overflow-wrap:anywhere}
+.card .note{font-size:13px;color:var(--ink-2)}
+.card .links{margin-top:8px;font-size:13px;display:flex;gap:12px;flex-wrap:wrap}
+
+.tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+table.data{border-collapse:collapse;width:100%;font-size:13px;min-width:900px}
+table.data th,table.data td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--grid);white-space:nowrap}
+table.data th{font-weight:500;color:var(--ink-2);background:var(--surface-2);position:sticky;top:0;cursor:pointer;user-select:none}
+table.data th[aria-sort="ascending"]::after{content:" ▲";font-size:10px}
+table.data th[aria-sort="descending"]::after{content:" ▼";font-size:10px}
+table.data td.num{font-family:var(--font-mono);text-align:right;font-variant-numeric:tabular-nums}
+table.data th.num{text-align:right}
+table.data tr:hover td{background:var(--accent-soft)}
+table.data td.model{font-weight:500}
+
+/* versus */
+.verdict{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 20px;display:grid;grid-template-columns:1fr auto;gap:12px 28px;align-items:center}
+.verdict h3{font-size:28px}
+.verdict p{color:var(--ink-2);max-width:70ch;margin-top:4px}
+.tally{text-align:right}
+.tally .n{font-family:var(--font-display);font-weight:700;font-size:64px;line-height:.95;letter-spacing:-.02em}
+.tally .n small{font-size:28px;font-weight:600;color:var(--ink-2)}
+.tally .l{font-size:12.5px;color:var(--muted)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+.tabs button{font:inherit;font-size:14px;font-weight:500;color:var(--ink-2);background:var(--surface);border:1px solid var(--line-2);border-radius:999px;padding:7px 16px;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.multiples{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:12px}
+.multiples figure{padding:12px 14px 8px}
+.multiples figcaption h3{font-size:17px}
+.multiples figcaption .sub{font-size:12px}
+.bar-cisco{fill:var(--accent)}
+.bar-cisco-off{fill:var(--accent-tint)}
+.bar-rival{fill:var(--rival)}
+.bar-rival-off{fill:var(--rival-tint)}
+.bar-hit{fill:transparent;cursor:pointer}
+.bargrp:hover rect:not(.bar-hit),.bargrp:focus rect:not(.bar-hit){opacity:.85}
+.catlab{fill:var(--ink-2);font-size:11.5px;text-anchor:middle}
+.delta{display:inline-block;font-family:var(--font-mono);font-size:12px;color:var(--ink);background:var(--accent-soft);border-radius:4px;padding:1px 6px;margin-top:6px}
+.tco{margin-top:12px}
+.tco-row{display:grid;grid-template-columns:150px 1fr auto;gap:10px;align-items:center;margin-top:8px;font-size:13px}
+.tco-row .bar{display:flex;height:22px;gap:2px;background:transparent}
+.tco-row .bar i{display:block;height:100%;border-radius:0}
+.tco-row .bar i:last-child{border-radius:0 4px 4px 0}
+.tco-row .tot{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.tco-row .who{color:var(--ink-2)}
+.tco-row.cisco .who{color:var(--ink);font-weight:500}
+@media (max-width:560px){.tco-row{grid-template-columns:1fr;gap:4px}}
+
+.catchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:20px;align-items:center}
+.scorecard{margin-top:10px;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--surface);box-shadow:var(--shadow)}
+.sc-head,.sc-row{display:grid;grid-template-columns:1.1fr 1.6fr 1.3fr 1.3fr;gap:0}
+.sc-head{background:var(--surface-2);font-size:12.5px;color:var(--ink-2);font-weight:500}
+.sc-head > div,.sc-row > div{padding:12px 14px;border-left:1px solid var(--grid);min-width:0}
+.sc-head > div:first-child,.sc-row > div:first-child{border-left:0}
+.sc-row{border-top:1px solid var(--grid);font-size:13.5px}
+.sc-row .dim{font-weight:600;color:var(--ink)}
+.sc-row .dim .cat{display:block;font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:400;margin-bottom:3px}
+.sc-row .dim .src{display:block;font-size:11.5px;color:var(--muted);font-weight:400;margin-top:6px}
+.sc-row .cisco{background:var(--accent-soft);position:relative}
+.sc-head .cisco{background:var(--accent);color:var(--accent-ink)}
+.win{display:inline-flex;align-items:center;gap:5px;font-family:var(--font-mono);font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--accent-ink);background:var(--accent);border-radius:4px;padding:2px 7px;margin-bottom:6px}
+.win::before{content:"★"}
+.sc-row .rival{color:var(--ink-2)}
+.sc-row .na{color:var(--muted);font-style:italic}
+.sc-row .fig{font-family:var(--font-mono);font-size:13px;color:var(--ink);display:block;margin-bottom:2px}
+.sc-row.hidden{display:none}
+.sc-row[data-hide-pan] .pan,.sc-head[data-hide-pan] .pan{display:none}
+.sc-row[data-hide-forti] .forti,.sc-head[data-hide-forti] .forti{display:none}
+.scorecard.two .sc-head,.scorecard.two .sc-row{grid-template-columns:1.1fr 1.6fr 1.4fr}
+@media (max-width:760px){
+  .sc-head{display:none}
+  .sc-row{grid-template-columns:1fr !important}
+  .sc-row > div{border-left:0;border-top:1px solid var(--grid)}
+  .sc-row > div:first-child{border-top:0}
+  .sc-row > div[data-col]::before{content:attr(data-col);display:block;font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+  .verdict{grid-template-columns:1fr}
+  .tally{text-align:left}
+  .masthead{grid-template-columns:1fr}
+  .toolbar{justify-self:start}
+}
+.badges{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:20px}
+.badge{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;box-shadow:var(--shadow)}
+.badge .who{font-family:var(--font-mono);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.badge .what{font-family:var(--font-display);font-size:22px;font-weight:600;margin-top:4px}
+.badge p{font-size:13px;color:var(--ink-2);margin-top:4px}
+.badge a{font-size:12.5px}
+
+.sources{margin-top:40px;border-top:1px solid var(--line);padding-top:20px;font-size:13px;color:var(--ink-2)}
+.sources ol{padding-left:20px;margin:8px 0 0}
+.sources li{margin-top:4px;overflow-wrap:anywhere}
+.sources h2{font-size:24px}
+.empty{padding:28px;text-align:center;color:var(--muted);background:var(--surface);border:1px dashed var(--line-2);border-radius:var(--radius)}
+@media (prefers-reduced-motion: reduce){*{transition:none !important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="masthead">
+  <div>
+    <div class="eyebrow">Cisco Secure Firewall · Hybrid Mesh Firewall portfolio</div>
+    <h1>Cisco Firewall Dashboard</h1>
+    <p class="lead">Every Cisco Secure Firewall platform from the fanless 220 to the 600 Gbps 6170, filterable by segment, form factor, throughput and capability. Below the explorer, an independent-test head to head shows where Cisco beats Palo Alto Networks and Fortinet.</p>
+    <div class="meta">
+      <span>Specs: Cisco Secure Firewall hardware portfolio matrix, August 2026</span>
+      <span>Independent test: Miercom DR220622G, Secure Firewall 3110 vs PA-5220</span>
+      <span>Throughput figures are 1024-byte HTTP unless noted</span>
+    </div>
+  </div>
+  <div class="toolbar">
+    <a class="btn" href="#versus">Head to head</a>
+    <button class="btn" id="themeBtn" type="button" aria-label="Switch color theme">Theme: system</button>
+  </div>
+</header>
+
+<div class="kpis" id="kpis"></div>
+
+<section id="explorer" aria-labelledby="explorer-h">
+  <div class="section-head">
+    <div>
+      <h2 id="explorer-h">Portfolio explorer</h2>
+      <p>Filters scope the charts, the cards and the table together. Click a series in the left chart to focus it; click a model in the ladder to jump to its card.</p>
+    </div>
+  </div>
+
+  <div class="filters" id="filters">
+    <div class="group">
+      <label class="sr-only" for="q">Search models</label>
+      <input class="search" id="q" type="search" placeholder="Search model, port type, capability…" autocomplete="off">
+    </div>
+    <div class="group" id="segGroup"><span class="glabel">Segment</span></div>
+    <div class="group" id="formGroup"><span class="glabel">Form</span></div>
+    <div class="group" id="capGroup"><span class="glabel">Needs</span></div>
+    <div class="group range">
+      <label class="glabel" for="minTp">Min FW + IPS</label>
+      <input id="minTp" type="range" min="0" max="7" step="1" value="0">
+      <output for="minTp" id="minTpOut">Any</output>
+    </div>
+    <span class="spacer"></span>
+    <span class="count" id="count"></span>
+    <button class="btn" id="reset" type="button">Reset</button>
+  </div>
+
+  <div class="charts">
+    <figure id="rangeFig">
+      <figcaption><h3>Where each series sits</h3><span class="sub">FW + IPS throughput, log scale</span></figcaption>
+      <div id="rangeChart"></div>
+      <div class="chart-note">Bar spans the smallest to largest model in the series. Multicloud Defense and Hypershield scale elastically and are not plotted.</div>
+    </figure>
+    <figure id="ladderFig">
+      <figcaption><h3>Throughput ladder</h3><span class="sub" id="ladderSub">FW + IPS, Gbps, log scale</span></figcaption>
+      <div id="ladderChart"></div>
+    </figure>
+  </div>
+
+  <div class="results-head">
+    <div class="count" id="count2"></div>
+    <div class="right">
+      <label class="sr-only" for="sort">Sort</label>
+      <select class="sort" id="sort">
+        <option value="tp-desc">Sort: throughput, high to low</option>
+        <option value="tp-asc">Sort: throughput, low to high</option>
+        <option value="series">Sort: series order</option>
+        <option value="sessions">Sort: concurrent sessions</option>
+      </select>
+      <div class="seg" role="group" aria-label="View">
+        <button type="button" id="viewCards" aria-pressed="true">Cards</button>
+        <button type="button" id="viewTable" aria-pressed="false">Table</button>
+      </div>
+    </div>
+  </div>
+  <div class="grid" id="cards"></div>
+  <div class="tablewrap" id="tableWrap" hidden><table class="data" id="table"><thead></thead><tbody></tbody></table></div>
+</section>
+
+<section id="versus" aria-labelledby="versus-h">
+  <div class="section-head">
+    <div>
+      <h2 id="versus-h">Head to head: why Cisco wins</h2>
+      <p>Built the way vendor comparison pages are built, with one difference: every row cites an independent test or a published vendor figure, and the Cisco column is the one that keeps its throughput when protection is switched on.</p>
+    </div>
+  </div>
+
+  <div class="verdict">
+    <div>
+      <h3 id="verdictH">Cisco Secure Firewall holds full throughput with every security service on. The competition does not.</h3>
+      <p id="verdictP">Miercom ran the Secure Firewall 3110 against the Palo Alto Networks PA-5220 with IPS and malware protection enabled. Cisco showed zero degradation in every throughput test; the PA-5220 lost 57 to 62 percent. Three-year cost came in 34 percent lower.</p>
+    </div>
+    <div class="tally"><div class="n" id="tallyN">8<small>/8</small></div><div class="l" id="tallyL">head-to-head dimensions with a Cisco edge</div></div>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Competitor">
+    <button type="button" role="tab" data-vs="all" aria-selected="true">Cisco vs both</button>
+    <button type="button" role="tab" data-vs="pan" aria-selected="false">vs Palo Alto Networks</button>
+    <button type="button" role="tab" data-vs="forti" aria-selected="false">vs Fortinet</button>
+  </div>
+
+  <div id="miercomBlock">
+    <div class="section-head" style="margin-top:20px">
+      <div><h3 style="font-size:24px">Miercom Performance Verified: Secure Firewall 3110 vs PA-5220</h3>
+      <p>Light bars are security services off, solid bars are services on. Cisco's pair is identical in every test.</p></div>
+      <button class="btn" id="miercomTableBtn" type="button" aria-pressed="false">Show as table</button>
+    </div>
+    <div class="multiples" id="multiples"></div>
+    <div class="legend"><span><i class="cisco-off"></i>Cisco 3110, services off</span><span><i class="cisco"></i>Cisco 3110, services on</span><span><i class="rival-off"></i>PA-5220, services off</span><span><i class="rival"></i>PA-5220, services on</span></div>
+    <div class="tablewrap" id="miercomTableWrap" hidden style="margin-top:10px"><table class="data" id="miercomTable"></table></div>
+
+    <figure class="tco">
+      <figcaption><h3>Three-year total cost of ownership</h3><span class="sub">US list price, hardware plus software and licensing, Miercom 2022</span></figcaption>
+      <div id="tcoChart"></div>
+      <div class="legend"><span><i class="cisco"></i>Hardware</span><span><i class="cisco-off"></i>Software and licensing</span></div>
+    </figure>
+  </div>
+
+  <div class="catchips" id="catchips"><span class="glabel eyebrow">Dimension</span></div>
+  <div class="scorecard" id="scorecard"></div>
+
+  <div class="badges" id="badges"></div>
+</section>
+
+<footer class="sources" id="sources">
+  <h2>Sources and notes</h2>
+  <ol id="sourceList"></ol>
+  <p style="margin-top:12px">Throughput values are Cisco published figures for 1024-byte HTTP traffic with Firewall, Application Visibility and Control, and Intrusion Prevention enabled, unless a card says otherwise. Threat Defense Virtual figures are rate-limited tier maximums. The 6100 Series also includes the 6120 and 6130, which currently run ASA software only and are not in the matrix. Actual performance varies with enabled features, traffic mix and packet size. Competitor descriptions come from the cited sources; Fortinet and Palo Alto Networks were not tested by Cisco in the dimensions marked "not in test set".</p>
+</footer>
+
+</div>
+<div class="tip" id="tip" role="status" aria-live="polite"></div>
+
+<script>
+/* ---------- data ---------- */
+const SERIES = {
+  '200':  {name:'Secure Firewall 200 Series', short:'200 Series', segment:'branch', order:1,
+           blurb:'Fanless desktop firewall that extends Hybrid Mesh Firewall policy and SD-WAN to distributed branches and retail sites.',
+           url:'https://www.cisco.com/site/us/en/products/security/firewalls/secure-firewall-200-series/index.html'},
+  '1200': {name:'Secure Firewall 1200 Series', short:'1200 Series', segment:'branch', order:2,
+           blurb:'Compact and 1RU firewalls for branches and small campuses, from a PoE desktop unit to 24 Gbps.',
+           url:'https://www.cisco.com/c/en/us/products/collateral/security/firewalls/secure-firewall-1200-series-ds.html'},
+  '3100': {name:'Secure Firewall 3100 Series', short:'3100 Series', segment:'branch', order:3,
+           blurb:'Campus and enterprise-edge workhorse with hardware bypass, network module slot and 16-node clustering from the 3110 up.',
+           url:'https://www.cisco.com/c/en/us/products/collateral/security/firewalls/secure-firewall-3100-series-ds.html'},
+  '4200': {name:'Secure Firewall 4200 Series', short:'4200 Series', segment:'dc', order:4,
+           blurb:'1RU data center firewall with 25G ports, up to 34 isolated instances and 140 Gbps of protected throughput.',
+           url:'https://www.cisco.com/site/us/en/products/security/firewalls/secure-firewall-4200-series/index.html'},
+  '6100': {name:'Secure Firewall 6100 Series', short:'6100 Series', segment:'dc', order:5,
+           blurb:'AI-ready data center and service provider firewall: 600 Gbps of FW + IPS in two rack units, 50G and 200G interfaces.',
+           url:'https://www.cisco.com/c/en/us/products/collateral/security/firewalls/secure-firewall-6100-series/secure-firewall-6100-series-ds.html'},
+  'FTDv': {name:'Secure Firewall Threat Defense Virtual', short:'Threat Defense Virtual', chart:'FTDv tiers', segment:'cloud', order:6,
+           blurb:'The same Threat Defense software as the appliances, licensed by performance tier on VMware, KVM, Nutanix, Hyper-V, OpenStack, AWS, Azure, Google Cloud and OCI.',
+           url:'https://www.cisco.com/c/en/us/products/collateral/security/firewalls/threat-defense-virtual-ds.html'},
+  'ISA':  {name:'Secure Firewall ISA3000', short:'ISA3000', segment:'ot', order:7,
+           blurb:'Industrial security appliance hardened for plant floors, substations and roadside cabinets, with OT protocol inspection.',
+           url:'https://www.cisco.com/site/us/en/products/security/firewalls/secure-firewall-isa-3000/index.html'},
+  'MCD':  {name:'Multicloud Defense', short:'Multicloud Defense', segment:'cloud', order:8,
+           blurb:'Cloud-native gateways and a SaaS controller that discover, segment and inspect ingress, egress and east-west traffic across AWS, Azure, Google Cloud and OCI.',
+           url:'https://www.cisco.com/c/en/us/products/collateral/security/multicloud-defense-wp.html'},
+  'HS':   {name:'Hypershield', short:'Hypershield', segment:'cloud', order:9,
+           blurb:'AI-native distributed enforcement in software agents, Nexus smart switches and DPUs: autonomous segmentation and distributed exploit protection.',
+           url:'https://www.cisco.com/c/en/us/products/collateral/security/hypershield/hypershield-so.html'}
+};
+const SEGMENTS = {branch:'Branch & campus', dc:'Data center & service provider', cloud:'Virtual & public cloud', ot:'Industrial & OT'};
+const FORMS = {desktop:'Desktop', '1ru':'1RU', '2ru':'2RU', virtual:'Virtual', cloud:'Cloud service', rugged:'Ruggedized'};
+const CAPS = {
+  cluster:'Clustering (16 nodes)', multi:'Multi-instance', bypass:'Hardware bypass', slots:'Network module slots',
+  hotswap:'Hot-swappable fans / PSU', fanless:'Fanless', poe:'PoE ports', g25:'25G ports', g50:'50G / 200G ports',
+  sdwan:'Integrated SD-WAN', autoscale:'Autoscale', ot:'OT protocol inspection'
+};
+const MGMT = {FDM:'Firewall Device Manager', FMC:'Firewall Management Center', SCC:'Security Cloud Control'};
+
+const base = (o) => Object.assign({software:['FTD','ASA'], mgmt:['FDM','FMC','SCC'], multi:null, cluster:null, slots:0, bypass:false, caps:[]}, o);
+const PRODUCTS = [
+  base({id:'220', name:'Secure Firewall 220', series:'200', form:'desktop', fw:1.5, ngfw:1.5, ipsec:1.2, tls:0.7, peers:50, sessions:30e3, cps:6e3, vrf:5,
+    ports:'4x RJ45, 1x SFP', mgmtPort:'1x RJ-45', cpu:'8 cores × 0.9 GHz', mem:'8 GB', storage:'64 GB', fan:'Fanless', psu:'1x external',
+    dims:'1.15 × 9.2 × 7.8 in', weight:'2.6 lb / 1.18 kg', caps:['fanless','sdwan']}),
+  base({id:'1210', name:'Secure Firewall 1210', variant:'1210CE / 1210CP', series:'1200', form:'desktop', fw:6, ngfw:6, ipsec:5, tls:1, peers:200, sessions:200e3, cps:35e3, vrf:5,
+    ports:'8x RJ45 (4x PoE+ on 1210CP, 120 W)', mgmtPort:'1x RJ-45', cpu:'8 cores × 1.6 GHz', mem:'16 GB', storage:'480 GB NVMe + 16 GB eMMC', fan:'1 internal fan', psu:'1x external',
+    dims:'1.11 × 10.8 × 6.8 in', weight:'CE 3.04 lb / 1.38 kg · CP 3.17 lb / 1.44 kg', caps:['poe']}),
+  base({id:'1220', name:'Secure Firewall 1220', variant:'1220CX', series:'1200', form:'desktop', fw:9, ngfw:9, ipsec:10, tls:1.5, peers:300, sessions:300e3, cps:50e3, vrf:10,
+    ports:'8x RJ45, 2x SFP+', mgmtPort:'1x RJ-45', cpu:'8 cores × 2.5 GHz', mem:'16 GB', storage:'480 GB NVMe + 16 GB eMMC', fan:'1 internal fan', psu:'1x external',
+    dims:'1.11 × 10.8 × 6.8 in', weight:'3.09 lb / 1.4 kg'}),
+  base({id:'1230', name:'Secure Firewall 1230', series:'1200', form:'1ru', fw:13, ngfw:9, ipsec:13, tls:2.5, peers:500, sessions:400e3, cps:50e3, vrf:10,
+    ports:'8x RJ45, 4x SFP+', mgmtPort:'1x RJ-45', cpu:'12 cores × 1.9 GHz', mem:'32 GB', storage:'960 GB NVMe + 16 GB eMMC', fan:'2 internal fans', psu:'1x internal',
+    dims:'1.72 × 11.22 × 17.25 in', weight:'9.35 lb / 4.24 kg'}),
+  base({id:'1240', name:'Secure Firewall 1240', series:'1200', form:'1ru', fw:18, ngfw:12, ipsec:18, tls:3.2, peers:1000, sessions:600e3, cps:70e3, vrf:10,
+    ports:'8x RJ45, 4x SFP+', mgmtPort:'1x RJ-45', cpu:'12 cores × 2.5 GHz', mem:'32 GB', storage:'960 GB NVMe + 16 GB eMMC', fan:'2 internal fans', psu:'1x internal',
+    dims:'1.72 × 11.22 × 17.25 in', weight:'9.35 lb / 4.24 kg'}),
+  base({id:'1250', name:'Secure Firewall 1250', series:'1200', form:'1ru', fw:24, ngfw:18, ipsec:22, tls:4.1, peers:1500, sessions:1e6, cps:100e3, vrf:15,
+    ports:'8x RJ45, 4x SFP+', mgmtPort:'1x RJ-45', cpu:'16 cores × 2.5 GHz', mem:'32 GB', storage:'960 GB NVMe + 16 GB eMMC', fan:'2 internal fans', psu:'1x internal',
+    dims:'1.72 × 11.22 × 17.25 in', weight:'9.52 lb / 4.32 kg'}),
+  base({id:'3105', name:'Secure Firewall 3105', series:'3100', form:'1ru', fw:10, ngfw:10, ipsec:5.5, tls:3.2, peers:2000, sessions:1.5e6, cps:90e3, vrf:10,
+    ports:'8x RJ45, 8x SFP+', slots:1, bypass:true, mgmtPort:'1x SFP+', cpu:'12 cores × 2.9 GHz', mem:'64 GB', storage:'960 GB NVMe', fan:'2x dual fan modules, hot-swappable', psu:'2 slots (FRU), ships with 1',
+    dims:'1.75 × 17 × 20 in', weight:'23 lb / 10.5 kg', caps:['bypass','slots','hotswap']}),
+  base({id:'3110', name:'Secure Firewall 3110', series:'3100', form:'1ru', fw:17, ngfw:17, ipsec:8, tls:4.8, peers:3000, sessions:2e6, cps:130e3, vrf:15, multi:3, cluster:16,
+    ports:'8x RJ45, 8x SFP+', slots:1, bypass:true, mgmtPort:'1x SFP+', cpu:'16 cores × 2.8 GHz', mem:'128 GB', storage:'960 GB NVMe', fan:'2x dual fan modules, hot-swappable', psu:'2 slots (FRU), ships with 1',
+    dims:'1.75 × 17 × 20 in', weight:'23 lb / 10.5 kg', caps:['cluster','multi','bypass','slots','hotswap'], badge:'Miercom Performance Verified'}),
+  base({id:'3120', name:'Secure Firewall 3120', series:'3100', form:'1ru', fw:21, ngfw:21, ipsec:10, tls:6.7, peers:7000, sessions:4e6, cps:170e3, vrf:25, multi:5, cluster:16,
+    ports:'8x RJ45, 8x SFP+', slots:1, bypass:true, mgmtPort:'1x SFP+', cpu:'24 cores × 2.3 GHz', mem:'128 GB', storage:'960 GB NVMe', fan:'2x dual fan modules, hot-swappable', psu:'2 slots (FRU), ships with 1',
+    dims:'1.75 × 17 × 20 in', weight:'23 lb / 10.5 kg', caps:['cluster','multi','bypass','slots','hotswap']}),
+  base({id:'3130', name:'Secure Firewall 3130', series:'3100', form:'1ru', fw:38, ngfw:38, ipsec:17.8, tls:9.1, peers:15000, sessions:6e6, cps:240e3, vrf:50, multi:7, cluster:16,
+    ports:'8x RJ45, 8x SFP28', slots:1, bypass:true, mgmtPort:'1x SFP+', cpu:'32 cores × 2.35 GHz', mem:'256 GB', storage:'960 GB NVMe', fan:'2x dual fan modules, hot-swappable', psu:'2 slots (FRU), ships with both',
+    dims:'1.75 × 17 × 20 in', weight:'25 lb / 11.4 kg', caps:['cluster','multi','bypass','slots','hotswap','g25']}),
+  base({id:'3140', name:'Secure Firewall 3140', series:'3100', form:'1ru', fw:45, ngfw:45, ipsec:22.4, tls:11.5, peers:20000, sessions:10e6, cps:300e3, vrf:100, multi:10, cluster:16,
+    ports:'8x RJ45, 8x SFP28', slots:1, bypass:true, mgmtPort:'1x SFP+', cpu:'32 cores × 2.35 GHz', mem:'256 GB', storage:'960 GB NVMe', fan:'2x dual fan modules, hot-swappable', psu:'2 slots (FRU), ships with both',
+    dims:'1.75 × 17 × 20 in', weight:'25 lb / 11.4 kg', caps:['cluster','multi','bypass','slots','hotswap','g25']}),
+  base({id:'4215', name:'Secure Firewall 4215', series:'4200', form:'1ru', fw:65, ngfw:65, ipsec:45, tls:20, peers:20000, sessions:15e6, cps:350e3, vrf:100, multi:10, cluster:16,
+    ports:'8x SFP28', slots:2, bypass:true, mgmtPort:'2x SFP28', cpu:'32 cores × 2.8 GHz', mem:'256 GB', storage:'2x 1.8 TB NVMe SSD', fan:'3x dual fan modules, hot-swappable', psu:'2 slots (FRU), ships with 1',
+    dims:'1.73 × 16.89 × 32.0 in', weight:'43 lb / 19.5 kg', caps:['cluster','multi','bypass','slots','hotswap','g25']}),
+  base({id:'4225', name:'Secure Firewall 4225', series:'4200', form:'1ru', fw:80, ngfw:80, ipsec:80, tls:30, peers:25000, sessions:30e6, cps:600e3, vrf:100, multi:14, cluster:16,
+    ports:'8x SFP28', slots:2, bypass:true, mgmtPort:'2x SFP28', cpu:'64 cores × 2.45 GHz', mem:'512 GB', storage:'2x 1.8 TB NVMe SSD', fan:'3x dual fan modules, hot-swappable', psu:'2 slots (FRU), ships with both',
+    dims:'1.73 × 16.89 × 32.0 in', weight:'43 lb / 19.5 kg', caps:['cluster','multi','bypass','slots','hotswap','g25'], badge:'SE Labs AAA, Advanced Performance'}),
+  base({id:'4245', name:'Secure Firewall 4245', series:'4200', form:'1ru', fw:140, ngfw:140, ipsec:140, tls:45, peers:30000, sessions:60e6, cps:800e3, vrf:100, multi:34, cluster:16,
+    ports:'8x SFP28', slots:2, bypass:true, mgmtPort:'2x SFP28', cpu:'2× 64 cores × 2.45 GHz', mem:'1 TB', storage:'2x 1.8 TB NVMe SSD', fan:'3x dual fan modules, hot-swappable', psu:'2 slots (FRU), ships with both',
+    dims:'1.73 × 16.89 × 32.0 in', weight:'46 lb / 20.8 kg', caps:['cluster','multi','bypass','slots','hotswap','g25']}),
+  base({id:'6160', name:'Secure Firewall 6160', series:'6100', form:'2ru', fw:600, ngfw:550, ipsec:450, tls:100, peers:60000, sessions:75e6, cps:1.5e6, vrf:250, multi:'future', cluster:16,
+    ports:'12x SFP56, 4x QSFP56', slots:2, bypass:true, mgmtPort:'2x SFP28', cpu:'2× 96 cores × 2.6 GHz', mem:'24× 64 GB', storage:'2x 3.6 TB SSD', fan:'4x dual fan modules, hot-swappable', psu:'2 slots (FRU), ships with both',
+    dims:'3.5 × 16.9 × 32.5 in', weight:'66 lb / 29.9 kg', mgmt:['FMC','SCC'], caps:['cluster','bypass','slots','hotswap','g50']}),
+  base({id:'6170', name:'Secure Firewall 6170', series:'6100', form:'2ru', fw:700, ngfw:600, ipsec:550, tls:150, peers:60000, sessions:105e6, cps:2.7e6, vrf:250, multi:'future', cluster:16,
+    ports:'12x SFP56, 4x QSFP56', slots:2, bypass:true, mgmtPort:'2x SFP28', cpu:'2× 128 cores × 2.7 GHz', mem:'24× 96 GB', storage:'2x 7.2 TB SSD', fan:'4x dual fan modules, hot-swappable', psu:'2 slots (FRU), ships with both',
+    dims:'3.5 × 16.9 × 32.5 in', weight:'66 lb / 29.9 kg', mgmt:['FMC','SCC'], caps:['cluster','bypass','slots','hotswap','g50']}),
+  ...[['FTDv5',0.1],['FTDv10',1],['FTDv20',3],['FTDv30',5],['FTDv50',10],['FTDv100',16]].map(([t,g]) => base({
+    id:t.toLowerCase(), name:'Threat Defense Virtual '+t, series:'FTDv', form:'virtual', fw:g, ngfw:g, ipsec:null, tls:null, peers:null, sessions:null, cps:null, vrf:null,
+    ports:'Virtual NICs (VMXNET3, virtio, ENA, SR-IOV where supported)', software:['FTD'], caps:['autoscale'], metricNote:'Rate-limited tier maximum',
+    note:'Licensed performance tier. Runs on VMware ESXi, KVM, Nutanix AHV, Hyper-V, OpenStack, AWS, Azure, Google Cloud and OCI, with public-cloud clustering and autoscale.'})),
+  base({id:'isa3000', name:'Secure Firewall ISA3000', series:'ISA', form:'rugged', fw:0.375, ngfw:0.35, ipsec:null, tls:null, peers:null, sessions:null, cps:null, vrf:null,
+    ports:'4x 1 GbE (2 copper + 2 fiber, or 4 copper)', bypass:true, fan:'Fanless', caps:['bypass','fanless','ot'],
+    note:'DIN-rail or rack mount, industrial temperature range, hardware bypass pairs, and Snort inspection of OT protocols such as Modbus, DNP3 and CIP.'}),
+  base({id:'mcd', name:'Multicloud Defense', series:'MCD', form:'cloud', fw:null, ngfw:null, ipsec:null, tls:null, peers:null, sessions:null, cps:null, vrf:null,
+    ports:'Cloud-provider load balancers and transit gateways', software:['Cloud service'], mgmt:['SCC'], caps:['autoscale'], elastic:'Elastic',
+    note:'Gateways deploy per VPC or VNet and autoscale. Policy is written once in Security Cloud Control and enforced across AWS, Azure, Google Cloud and OCI with IPS, URL filtering, TLS inspection and egress control.'}),
+  base({id:'hs', name:'Hypershield', series:'HS', form:'cloud', fw:null, ngfw:null, ipsec:null, tls:null, peers:null, sessions:null, cps:null, vrf:null,
+    ports:'eBPF agents, Nexus 9300 smart switches, DPUs', software:['Cloud service'], mgmt:['SCC'], caps:['autoscale'], elastic:'Distributed',
+    note:'Enforcement lives in every workload, switch and server. A dual data plane tests new policy on live traffic before it goes active, and distributed exploit protection shields vulnerabilities before patches ship.'})
+];
+
+const MIERCOM = {
+  tests:[
+    {key:'http1024', title:'HTTP, 1024 B', unit:'Gbps', cisco:[21.4,21.4], pan:[19.8,7.6], delta:'2.8× protected throughput'},
+    {key:'http450', title:'HTTP, 450 B', unit:'Gbps', cisco:[9.5,9.5], pan:[11.4,4.4], delta:'2.2× protected throughput'},
+    {key:'appmix', title:'Application mix', unit:'Gbps', cisco:[19.6,19.6], pan:[19.0,8.1], delta:'2.4× protected throughput'},
+    {key:'tls', title:'TLS 1.2 decrypted', unit:'Gbps', cisco:[6.5,6.5], pan:[5.6,3.4], delta:'1.9× protected throughput'},
+    {key:'ipsec', title:'IPsec VPN', unit:'Gbps', cisco:[15.0,15.0], pan:[9.8,9.8], delta:'1.5× in every tunnel mode'},
+    {key:'cps', title:'TCP connections', unit:'per second', cisco:[187200,187200], pan:[155000,155000], delta:'17.2% higher rate'}
+  ],
+  tco:{cisco:{hw:42225, sw:53335}, pan:{hw:56440, sw:88725}}
+};
+
+const DIMENSIONS = [
+  {cat:'Performance', dim:'Protected throughput under load', pan:true, forti:false, src:'Miercom DR220622G, Oct 2022',
+   cisco:{fig:'21.4 Gbps HTTP · 19.6 Gbps app mix', text:'The 3110 kept full throughput with IPS and malware protection on: zero degradation in every test.'},
+   panC:{fig:'19.8 → 7.6 Gbps HTTP · 19.0 → 8.1 app mix', text:'PA-5220 lost 62 percent on HTTP and 57 percent on the application mix once services were enabled.'},
+   fortiC:null},
+  {cat:'Performance', dim:'Encrypted traffic throughput', pan:true, forti:false, src:'Miercom DR220622G, Oct 2022',
+   cisco:{fig:'6.5 Gbps TLS 1.2 · 15.0 Gbps IPsec', text:'No drop with services on; IPsec held 15 Gbps in multi-tunnel, single-tunnel and single-session modes.'},
+   panC:{fig:'5.6 → 3.4 Gbps TLS · 9.8 Gbps IPsec', text:'PA-5220 lost 39 percent of TLS throughput with services on and ran 9.8 Gbps on every IPsec test.'},
+   fortiC:null},
+  {cat:'Cost', dim:'Three-year total cost of ownership', pan:true, forti:false, src:'Miercom DR220622G, US list price',
+   cisco:{fig:'$95,560', text:'3110 hardware plus threat, malware and malicious-URL licensing for three years.'},
+   panC:{fig:'$145,165', text:'PA-5220 hardware plus advanced URL filtering and advanced threat prevention for three years: 52 percent more.'},
+   fortiC:null},
+  {cat:'Threat intelligence', dim:'Security events analyzed per day', pan:true, forti:true, src:'Vendor-published figures: Cisco investor release 2023, Palo Alto Networks investor release, Fortinet blog',
+   cisco:{fig:'800 billion / day', text:'Cisco Talos, one of the largest commercial threat research teams, feeds every Secure Firewall.'},
+   panC:{fig:'500 billion / day', text:'Unit 42 and the Palo Alto Networks threat platform.'},
+   fortiC:{fig:'100 billion / day', text:'FortiGuard Labs. Cisco analyzes eight times the volume.'}},
+  {cat:'Visibility', dim:'Applications identified out of the box', pan:true, forti:true, src:'Vendor application databases, January 2025',
+   cisco:{fig:'7,341 detectors', text:'Secure Firewall Threat Defense 7.4 application detectors, extensible with OpenAppID.'},
+   panC:{fig:'5,048 App-IDs', text:'PAN-OS 11.0 application signatures.'},
+   fortiC:{fig:'5,749 signatures', text:'FortiOS 7.6 application control database.'}},
+  {cat:'Visibility', dim:'Encrypted traffic insight without decryption or agents', pan:true, forti:true, src:'Cisco Encrypted Visibility Engine documentation; vendor documentation',
+   cisco:{fig:'No endpoint agent needed', text:'Encrypted Visibility Engine fingerprints the TLS Client Hello with machine learning to name the application, operating system and malware family in real time.'},
+   panC:{fig:'Endpoint agent used', text:'App-ID with JA3 and JA4 fingerprinting; deeper identification relies on network behavior analysis and the endpoint agent.'},
+   fortiC:{fig:'Signature database', text:'Application signatures with transaction and behavioral analysis; no client-hello machine learning model.'}},
+  {cat:'Operations', dim:'Multi-instance isolation', pan:true, forti:true, src:'Cisco hardware matrix Aug 2026; PAN-OS vsys and FortiOS VDOM documentation',
+   cisco:{fig:'Up to 34 instances, independent versions', text:'Each instance on the 3110 through 4245 runs its own software version and restarts on its own while the others keep passing traffic.'},
+   panC:{fig:'vsys shares one PAN-OS', text:'Every vsys runs the same PAN-OS version; restarting one vsys restarts the whole firewall.'},
+   fortiC:{fig:'VDOMs share one FortiOS', text:'Global settings and reboots apply to all VDOMs; a single VDOM cannot be restarted alone.'}},
+  {cat:'Operations', dim:'Policy hygiene automation', pan:false, forti:true, src:'Security Cloud Control 7.6 Policy Analyzer and Optimizer; FortiManager 7.6 Policy Check',
+   cisco:{fig:'Finds and fixes, every 24 hours', text:'Policy Analyzer and Optimizer flags shadowed, redundant, expired and orphaned rules, applies remediation in place, reviews with AI, and re-runs automatically every day.'},
+   panC:null,
+   fortiC:{fig:'Reports only', text:'Policy Check produces a consistency report; remediation is manual, there is no schedule, and security profiles are not analyzed.'}}
+];
+
+const BADGES = [
+  {who:'Miercom', what:'Performance Verified', text:'Secure Firewall 3110 certified for superior throughput with security services enabled, against the PA-5220 (October 2022).', url:'https://miercom.com'},
+  {who:'Forrester Wave', what:'Leader', text:'Enterprise Firewall Solutions, Q4 2024: highest possible scores in 15 of 27 criteria, including policy management and threat intelligence.', url:'https://www.cisco.com/c/en/us/products/security/firewalls/forrester-wave-enterprise-firewall-solutions.html'},
+  {who:'SE Labs', what:'AAA rating', text:'Secure Firewall 4225 was the first enterprise firewall to earn AAA in the Advanced Performance test.', url:'https://blogs.cisco.com/security/unyielding-defense-cisco-firewall-achieves-aaa-rating-from-se-labs'},
+  {who:'SoftwareReviews', what:'Champion 2026', text:'Cisco Secure Firewall named a Data Quadrant Champion by verified customer reviews.', url:'https://www.softwarereviews.com/products/cisco-secure-firewall'},
+  {who:'Gartner', what:'Visionary', text:'The only Visionary in the 2025 Magic Quadrant for Hybrid Mesh Firewall, cited for market understanding and vision.', url:'https://www.cisco.com/site/us/en/products/security/gartner-mq-hybrid-mesh-firewall-2025.html'}
+];
+
+const SOURCES = [
+  'Cisco Secure Firewall Hardware Portfolio comparison matrix, document P0225170520, August 2026 (performance, connection, scalability, interface, resource and chassis rows).',
+  'Miercom, "Cisco Secure Firewall 3110 vs. Palo Alto Networks PA-5220 Competitive Performance Assessment", report DR220622G, 17 October 2022. Tested Secure Firewall 3110 running 7.2.0 against PA-5220 running PAN-OS 10.1.4 on Keysight BreakingPoint.',
+  'Cisco Secure Firewall Threat Defense Virtual data sheet (performance tiers FTDv5 to FTDv100).',
+  'Cisco Secure Firewall ISA3000 data sheet (FW + AVC + IPS throughput).',
+  'Cisco Talos 800 billion events per day: Cisco investor release, 2023. Palo Alto Networks 500 billion: Palo Alto Networks investor release. FortiGuard Labs 100 billion: Fortinet blog, "Why you need integrated security and AIOps that spans the network".',
+  'Application counts as of January 2025: Secure Firewall Threat Defense 7.4 detectors, PAN-OS 11.0 App-IDs, FortiOS 7.6 application signatures.',
+  'Cisco Secure Firewall Management Center Snort 3 configuration guide, Encrypted Visibility Engine chapter.',
+  'Cisco Security Cloud Control 7.6 Policy Analyzer and Optimizer; Fortinet FortiManager 7.6 Policy Check and VDOM administration guide; Palo Alto Networks virtual systems documentation.',
+  'Forrester Wave: Enterprise Firewall Solutions, Q4 2024. SE Labs Advanced Performance test of Secure Firewall 4225. SoftwareReviews Data Quadrant 2026. Gartner Magic Quadrant for Hybrid Mesh Firewall, 2025.',
+  'Cisco firewall product page: cisco.com/site/us/en/products/security/firewalls. Comparison page studied for structure: fortinet.com/products/next-generation-firewall/fortigate-vs-pan.'
+];
+
+/* ---------- helpers ---------- */
+const $ = (s, el=document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtG = v => v==null ? '—' : v >= 1000 ? (v/1000).toFixed(1).replace(/\.0$/,'')+' Tbps' : v < 1 ? Math.round(v*1000)+' Mbps' : (Number.isInteger(v)? v : v.toFixed(1))+' Gbps';
+const fmtGnum = v => v==null ? '—' : v < 1 ? (v*1000)+' M' : String(v);
+const fmtK = n => n==null ? '—' : n >= 1e6 ? (n/1e6).toFixed(n % 1e6 ? 1 : 0).replace(/\.0$/,'')+'M' : n >= 1e3 ? (n/1e3).toFixed(0)+'K' : String(n);
+const fmtUSD = n => '$'+n.toLocaleString('en-US');
+const LOG_MIN = Math.log10(0.1), LOG_MAX = Math.log10(1000);
+const logPos = v => (Math.log10(Math.max(v,0.1)) - LOG_MIN) / (LOG_MAX - LOG_MIN);
+const TP_STEPS = [0,1,5,10,20,50,100,500];
+const svgEl = (tag, attrs={}, parent) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const tip = $('#tip');
+function showTip(html, x, y){ tip.innerHTML = html; tip.classList.add('on'); moveTip(x,y); }
+function moveTip(x,y){ const w = tip.offsetWidth, h = tip.offsetHeight; let left = x + 14, top = y + 14; if (left + w > innerWidth - 8) left = x - w - 14; if (top + h > innerHeight - 8) top = y - h - 14; tip.style.left = left+'px'; tip.style.top = top+'px'; }
+function hideTip(){ tip.classList.remove('on'); }
+function tipRows(title, rows){ return '<b>'+esc(title)+'</b>'+rows.map(([k,v]) => '<div><span class="k">'+esc(k)+'</span> '+esc(v)+'</div>').join(''); }
+function store(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+function load(k, d){ try { const v = localStorage.getItem(k); return v==null ? d : JSON.parse(v); } catch(e){ return d; } }
+
+/* ---------- state ---------- */
+const state = Object.assign({q:'', seg:[], form:[], caps:[], series:[], minTp:0, sort:'tp-desc', view:'cards', vs:'all', cat:'all', active:null}, load('cfd-state', {}));
+state.active = null;
+
+/* ---------- theme ---------- */
+const themeBtn = $('#themeBtn');
+const themes = ['system','light','dark'];
+let theme = load('cfd-theme','system');
+function applyTheme(){ if (theme==='system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme; themeBtn.textContent = 'Theme: '+theme; }
+themeBtn.addEventListener('click', () => { theme = themes[(themes.indexOf(theme)+1)%3]; store('cfd-theme', theme); applyTheme(); renderAll(); });
+applyTheme();
+
+/* ---------- KPIs ---------- */
+(function renderKpis(){
+  const items = [
+    {label:'FW + IPS in a single 2RU appliance', value:'600', unit:'Gbps', src:'Secure Firewall 6170'},
+    {label:'Concurrent sessions, one box', value:'105', unit:'M', src:'Secure Firewall 6170'},
+    {label:'Nodes in one cluster', value:'16', unit:'', src:'3110 through 6170'},
+    {label:'Protected throughput vs PA-5220', value:'2.8', unit:'×', src:'Miercom, HTTP 1024 B, services on'},
+    {label:'Lower three-year cost vs PA-5220', value:'34', unit:'%', src:'Miercom, US list price'},
+    {label:'Security events Talos analyzes daily', value:'800', unit:'B', src:'Cisco Talos'}
+  ];
+  $('#kpis').innerHTML = items.map(i => '<div class="kpi"><div class="label">'+esc(i.label)+'</div><div class="value">'+esc(i.value)+'<small>'+esc(i.unit)+'</small></div><div class="src">'+esc(i.src)+'</div></div>').join('');
+})();
+
+/* ---------- filters ---------- */
+function chip(label, pressed, attrs=''){ return '<button type="button" class="chip" aria-pressed="'+(pressed?'true':'false')+'" '+attrs+'>'+esc(label)+'</button>'; }
+function renderFilterChips(){
+  $('#segGroup').innerHTML = '<span class="glabel">Segment</span>' + Object.entries(SEGMENTS).map(([k,v]) => chip(v, state.seg.includes(k), 'data-f="seg" data-v="'+k+'"')).join('');
+  $('#formGroup').innerHTML = '<span class="glabel">Form</span>' + Object.entries(FORMS).map(([k,v]) => chip(v, state.form.includes(k), 'data-f="form" data-v="'+k+'"')).join('');
+  const capKeys = ['cluster','multi','bypass','slots','hotswap','fanless','poe','g25','g50','sdwan','ot'];
+  $('#capGroup').innerHTML = '<span class="glabel">Needs</span>' + capKeys.map(k => chip(CAPS[k], state.caps.includes(k), 'data-f="caps" data-v="'+k+'"')).join('');
+  $('#minTp').value = state.minTp;
+  $('#minTpOut').textContent = state.minTp ? '≥ '+TP_STEPS[state.minTp]+' Gbps' : 'Any';
+  $('#q').value = state.q;
+  $('#sort').value = state.sort;
+  $('#viewCards').setAttribute('aria-pressed', state.view==='cards');
+  $('#viewTable').setAttribute('aria-pressed', state.view==='table');
+}
+$('#filters').addEventListener('click', e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  const f = b.dataset.f, v = b.dataset.v; const arr = state[f]; const i = arr.indexOf(v);
+  if (i>=0) arr.splice(i,1); else arr.push(v);
+  commit();
+});
+$('#q').addEventListener('input', e => { state.q = e.target.value; commit(false); });
+$('#minTp').addEventListener('input', e => { state.minTp = +e.target.value; commit(false); });
+$('#sort').addEventListener('change', e => { state.sort = e.target.value; commit(); });
+$('#viewCards').addEventListener('click', () => { state.view='cards'; commit(); });
+$('#viewTable').addEventListener('click', () => { state.view='table'; commit(); });
+$('#reset').addEventListener('click', () => { Object.assign(state, {q:'', seg:[], form:[], caps:[], series:[], minTp:0, active:null}); commit(); });
+function commit(rechips=true){ store('cfd-state', state); if (rechips) renderFilterChips(); else { $('#minTpOut').textContent = state.minTp ? '≥ '+TP_STEPS[state.minTp]+' Gbps' : 'Any'; } renderResults(); }
+
+function matches(p){
+  if (state.seg.length && !state.seg.includes(SERIES[p.series].segment)) return false;
+  if (state.form.length && !state.form.includes(p.form)) return false;
+  if (state.series.length && !state.series.includes(p.series)) return false;
+  if (state.caps.length && !state.caps.every(c => p.caps.includes(c))) return false;
+  if (state.minTp && (p.ngfw==null || p.ngfw < TP_STEPS[state.minTp])) return false;
+  if (state.q.trim()){
+    const hay = [p.name, p.variant, SERIES[p.series].name, SEGMENTS[SERIES[p.series].segment], FORMS[p.form], p.ports, p.cpu, p.note, p.badge, ...p.caps.map(c => CAPS[c]), ...p.mgmt.map(m => MGMT[m]), ...p.software].filter(Boolean).join(' ').toLowerCase();
+    if (!state.q.trim().toLowerCase().split(/\s+/).every(t => hay.includes(t))) return false;
+  }
+  return true;
+}
+function sortList(list){
+  const s = state.sort; const tp = p => p.ngfw==null ? -1 : p.ngfw;
+  if (s==='tp-desc') return list.sort((a,b) => tp(b)-tp(a) || SERIES[a.series].order - SERIES[b.series].order);
+  if (s==='tp-asc') return list.sort((a,b) => tp(a)-tp(b));
+  if (s==='sessions') return list.sort((a,b) => (b.sessions||0)-(a.sessions||0) || tp(b)-tp(a));
+  return list.sort((a,b) => SERIES[a.series].order - SERIES[b.series].order || tp(a)-tp(b));
+}
+
+/* ---------- range chart ---------- */
+function renderRange(){
+  const host = $('#rangeChart'); host.innerHTML = '';
+  const W = Math.max(280, host.clientWidth || 360), labW = 118, padR = 52, rowH = 28;
+  const rows = Object.keys(SERIES).map(k => { const ps = PRODUCTS.filter(p => p.series===k && p.ngfw!=null); if (!ps.length) return null; return {k, min:Math.min(...ps.map(p=>p.ngfw)), max:Math.max(...ps.map(p=>p.ngfw)), ps}; }).filter(Boolean).sort((a,b) => a.max-b.max);
+  const H = rows.length*rowH + 30;
+  const svg = svgEl('svg', {viewBox:'0 0 '+W+' '+H, width:W, height:H, role:'img', 'aria-label':'Throughput range per series'}, host);
+  const x = v => labW + logPos(v) * (W - labW - padR);
+  const ax = svgEl('g', {class:'axis'}, svg);
+  [0.1,1,10,100,1000].forEach(t => { svgEl('line', {x1:x(t), x2:x(t), y1:4, y2:rows.length*rowH+4}, ax); const tx = svgEl('text', {x:x(t), y:rows.length*rowH+20, 'text-anchor':'middle'}, ax); tx.textContent = t===0.1?'100M':t>=1000?'1T':t+'G'; });
+  rows.forEach((r,i) => {
+    const y = 4 + i*rowH + rowH/2;
+    const dim = state.series.length && !state.series.includes(r.k);
+    const g = svgEl('g', {class:'row'+(dim?' dim':'')+(state.series.includes(r.k)?' active':''), tabindex:0, role:'button', 'aria-pressed':state.series.includes(r.k)?'true':'false'}, svg);
+    svgEl('rect', {class:'hit', x:0, y:y-rowH/2, width:W, height:rowH}, g);
+    const lab = svgEl('text', {class:'rowlab', x:labW-10, y:y+4, 'text-anchor':'end'}, g); lab.textContent = SERIES[r.k].chart || SERIES[r.k].short;
+    if (r.min === r.max){ svgEl('circle', {class:'mark mark-ring', cx:x(r.max), cy:y, r:5}, g); }
+    else { svgEl('line', {class:'mark-line', x1:x(r.min), x2:x(r.max), y1:y, y2:y, 'stroke-width':8}, g); svgEl('circle', {class:'mark mark-ring', cx:x(r.min), cy:y, r:5}, g); svgEl('circle', {class:'mark mark-ring', cx:x(r.max), cy:y, r:5}, g); }
+    const v = svgEl('text', {class:'vallab', x:x(r.max)+9, y:y+4}, g); v.textContent = r.min===r.max ? fmtGnum(r.max) : fmtGnum(r.min)+'–'+fmtGnum(r.max);
+    const tipHtml = tipRows(SERIES[r.k].name, [['Models', r.ps.map(p => p.name.replace('Secure Firewall ','').replace('Threat Defense Virtual ','')).join(', ')], ['FW + IPS', fmtG(r.min)+(r.min!==r.max?' to '+fmtG(r.max):'')], ['Click', 'focus this series']]);
+    g.addEventListener('pointermove', e => showTip(tipHtml, e.clientX, e.clientY)); g.addEventListener('pointerleave', hideTip);
+    g.addEventListener('focus', () => { const b = g.getBoundingClientRect(); showTip(tipHtml, b.left+labW, b.top); }); g.addEventListener('blur', hideTip);
+    const toggle = () => { const i = state.series.indexOf(r.k); if (i>=0) state.series.splice(i,1); else state.series.push(r.k); commit(); };
+    g.addEventListener('click', toggle); g.addEventListener('keydown', e => { if (e.key==='Enter'||e.key===' '){ e.preventDefault(); toggle(); } });
+  });
+}
+
+/* ---------- ladder chart ---------- */
+function renderLadder(list){
+  const host = $('#ladderChart'); host.innerHTML = '';
+  const rows = list.filter(p => p.ngfw!=null).sort((a,b) => b.ngfw-a.ngfw);
+  $('#ladderSub').textContent = rows.length ? rows.length+' models · FW + IPS, log scale' : 'FW + IPS, log scale';
+  if (!rows.length){ host.innerHTML = '<div class="empty">No models match the current filters.</div>'; return; }
+  const W = Math.max(300, host.clientWidth || 480), labW = 150, padR = 60, rowH = 24;
+  const H = rows.length*rowH + 30;
+  const svg = svgEl('svg', {viewBox:'0 0 '+W+' '+H, width:W, height:H, role:'img', 'aria-label':'FW plus IPS throughput per model'}, host);
+  const x = v => labW + logPos(v) * (W - labW - padR);
+  const ax = svgEl('g', {class:'axis'}, svg);
+  [0.1,1,10,100,1000].forEach(t => { svgEl('line', {x1:x(t), x2:x(t), y1:4, y2:rows.length*rowH+4}, ax); const tx = svgEl('text', {x:x(t), y:rows.length*rowH+20, 'text-anchor':'middle'}, ax); tx.textContent = t===0.1?'100M':t>=1000?'1T':t+'G'; });
+  svgEl('line', {class:'base', x1:labW, x2:labW, y1:4, y2:rows.length*rowH+4}, ax);
+  rows.forEach((p,i) => {
+    const y = 4 + i*rowH + rowH/2;
+    const g = svgEl('g', {class:'row'+(state.active===p.id?' active':''), tabindex:0, role:'button'}, svg);
+    svgEl('rect', {class:'hit', x:0, y:y-rowH/2, width:W, height:rowH}, g);
+    const lab = svgEl('text', {class:'rowlab'+(state.active===p.id?' strong':''), x:labW-10, y:y+4, 'text-anchor':'end'}, g); lab.textContent = p.name.replace('Secure Firewall ','').replace('Threat Defense Virtual ','');
+    svgEl('line', {class:'mark-line', x1:labW, x2:x(p.ngfw), y1:y, y2:y}, g);
+    svgEl('circle', {class:'mark mark-ring', cx:x(p.ngfw), cy:y, r:5}, g);
+    const v = svgEl('text', {class:'vallab', x:x(p.ngfw)+10, y:y+4}, g); v.textContent = fmtGnum(p.ngfw);
+    const tipHtml = tipRows(p.name, [['FW + IPS', fmtG(p.ngfw)], ['Firewall', fmtG(p.fw)], ['IPsec VPN', fmtG(p.ipsec)], ['TLS decryption', fmtG(p.tls)], ['Sessions', fmtK(p.sessions)], ['Click', 'jump to card']]);
+    g.addEventListener('pointermove', e => showTip(tipHtml, e.clientX, e.clientY)); g.addEventListener('pointerleave', hideTip);
+    g.addEventListener('focus', () => { const b = g.getBoundingClientRect(); showTip(tipHtml, b.left+labW, b.top); }); g.addEventListener('blur', hideTip);
+    const go = () => { state.active = p.id; if (state.view!=='cards'){ state.view='cards'; renderFilterChips(); } renderResults(); const el = document.getElementById('card-'+p.id); if (el) el.scrollIntoView({behavior:'smooth', block:'center'}); };
+    g.addEventListener('click', go); g.addEventListener('keydown', e => { if (e.key==='Enter'||e.key===' '){ e.preventDefault(); go(); } });
+  });
+}
+
+/* ---------- cards & table ---------- */
+function cardHtml(p){
+  const s = SERIES[p.series];
+  const big = p.ngfw==null
+    ? '<div class="big elastic"><span class="v">'+esc(p.elastic||'Elastic')+'</span><span class="l">scales with the cloud</span></div>'
+    : '<div class="big"><span class="v">'+esc(fmtGnum(p.ngfw))+'</span><span class="u">'+(p.ngfw<1?'bps':'Gbps')+'</span><span class="l">'+esc(p.metricNote||'FW + IPS')+'</span></div>';
+  const mini = p.ngfw==null ? '' : '<dl class="mini">'
+    + '<div><dt>IPsec VPN</dt><dd>'+esc(fmtG(p.ipsec))+'</dd></div>'
+    + '<div><dt>TLS decrypt</dt><dd>'+esc(fmtG(p.tls))+'</dd></div>'
+    + '<div><dt>Sessions</dt><dd>'+esc(fmtK(p.sessions))+'</dd></div>'
+    + '<div><dt>New conn/s</dt><dd>'+esc(fmtK(p.cps))+'</dd></div></dl>';
+  const caps = p.caps.map(c => '<li class="'+(['cluster','multi','g50'].includes(c)?'hl':'')+'">'+esc(CAPS[c])+'</li>').join('') + (p.badge ? '<li class="hl">'+esc(p.badge)+'</li>' : '');
+  const full = [
+    ['Series', s.name], ['Variants', p.variant], ['Segment', SEGMENTS[s.segment]], ['Form factor', FORMS[p.form]],
+    ['Firewall (FW + AVC)', fmtG(p.fw)], ['FW + IPS', fmtG(p.ngfw)], ['IPsec VPN', fmtG(p.ipsec)], ['TLS decryption', fmtG(p.tls)],
+    ['Max VPN peers', p.peers==null?null:p.peers.toLocaleString('en-US')], ['Concurrent sessions', fmtK(p.sessions)], ['New connections / s', fmtK(p.cps)], ['VRFs', p.vrf],
+    ['Multi-instance', p.multi==null ? (p.ngfw==null?null:'Not supported') : p.multi==='future' ? 'Future software release' : p.multi+' instances'],
+    ['Clustering', p.cluster ? 'Up to '+p.cluster+' units' : (p.ngfw==null?null:'Not supported')],
+    ['Fixed ports', p.ports], ['Module slots', p.slots ? p.slots+' slot'+(p.slots>1?'s':'') : null], ['Hardware bypass', p.bypass ? 'Supported' : null], ['Management port', p.mgmtPort],
+    ['Processor', p.cpu], ['Memory', p.mem], ['Storage', p.storage], ['Cooling', p.fan], ['Power', p.psu], ['Dimensions (H × W × D)', p.dims], ['Weight', p.weight],
+    ['Software', p.software.join(' or ')], ['Management', p.mgmt.map(m => MGMT[m]).join(', ')]
+  ].filter(([k,v]) => v!=null && v!=='—').map(([k,v]) => '<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('');
+  return '<article class="card'+(state.active===p.id?' active':'')+'" id="card-'+esc(p.id)+'">'
+    + '<div class="top"><span class="series">'+esc(s.short)+'</span><span class="form">'+esc(FORMS[p.form])+'</span></div>'
+    + '<h3>'+esc(p.name)+'</h3>' + big + mini
+    + (p.note ? '<p class="note">'+esc(p.note)+'</p>' : '')
+    + '<ul class="caps">'+caps+'</ul>'
+    + '<details><summary>Full specification</summary><dl class="full">'+full+'</dl><p class="note" style="margin-top:8px">'+esc(s.blurb)+'</p><div class="links"><a href="'+esc(s.url)+'" target="_blank" rel="noopener">Data sheet / product page</a></div></details>'
+    + '</article>';
+}
+const COLS = [
+  {k:'name', l:'Model', f:p=>p.name.replace('Secure Firewall ','').replace('Threat Defense Virtual ','TDv '), cls:'model'},
+  {k:'series', l:'Series', f:p=>SERIES[p.series].short},
+  {k:'form', l:'Form', f:p=>FORMS[p.form]},
+  {k:'fw', l:'Firewall Gbps', f:p=>fmtGnum(p.fw), num:true},
+  {k:'ngfw', l:'FW + IPS Gbps', f:p=>fmtGnum(p.ngfw), num:true},
+  {k:'ipsec', l:'IPsec Gbps', f:p=>fmtGnum(p.ipsec), num:true},
+  {k:'tls', l:'TLS Gbps', f:p=>fmtGnum(p.tls), num:true},
+  {k:'sessions', l:'Sessions', f:p=>fmtK(p.sessions), num:true},
+  {k:'cps', l:'New conn/s', f:p=>fmtK(p.cps), num:true},
+  {k:'peers', l:'VPN peers', f:p=>p.peers==null?'—':p.peers.toLocaleString('en-US'), num:true},
+  {k:'vrf', l:'VRFs', f:p=>p.vrf==null?'—':p.vrf, num:true},
+  {k:'multi', l:'Instances', f:p=>p.multi==null?'—':p.multi==='future'?'future':p.multi, num:true},
+  {k:'cluster', l:'Cluster', f:p=>p.cluster?'16':'—', num:true},
+  {k:'ports', l:'Fixed ports', f:p=>p.ports}
+];
+let tableSort = {k:'ngfw', dir:'desc'};
+function renderTable(list){
+  const thead = $('#table thead'), tbody = $('#table tbody');
+  thead.innerHTML = '<tr>'+COLS.map(c => '<th scope="col" class="'+(c.num?'num':'')+'" data-k="'+c.k+'" aria-sort="'+(tableSort.k===c.k?(tableSort.dir==='asc'?'ascending':'descending'):'none')+'">'+esc(c.l)+'</th>').join('')+'</tr>';
+  const val = (p,k) => { const v = p[k]; if (k==='series') return SERIES[p.series].order; if (k==='multi') return v==='future'?0.5:(v==null?-1:v); if (k==='cluster') return v?1:0; if (typeof v==='number') return v; if (v==null) return -1; return String(v).toLowerCase(); };
+  const rows = [...list].sort((a,b) => { const va = val(a,tableSort.k), vb = val(b,tableSort.k); const r = typeof va==='number' && typeof vb==='number' ? va-vb : String(va).localeCompare(String(vb)); return tableSort.dir==='asc' ? r : -r; });
+  tbody.innerHTML = rows.map(p => '<tr>'+COLS.map(c => '<td class="'+(c.num?'num':'')+(c.cls?' '+c.cls:'')+'">'+esc(c.f(p))+'</td>').join('')+'</tr>').join('');
+}
+$('#table').addEventListener('click', e => { const th = e.target.closest('th'); if (!th) return; const k = th.dataset.k; tableSort = {k, dir: tableSort.k===k && tableSort.dir==='desc' ? 'asc' : 'desc'}; renderResults(); });
+
+function renderResults(){
+  const list = sortList(PRODUCTS.filter(matches));
+  const n = list.length, total = PRODUCTS.length;
+  const txt = 'Showing <strong>'+n+'</strong> of '+total+' platforms';
+  $('#count').innerHTML = txt; $('#count2').innerHTML = txt;
+  renderRange(); renderLadder(list);
+  const cards = $('#cards'), tw = $('#tableWrap');
+  if (state.view==='cards'){ tw.hidden = true; cards.hidden = false; cards.innerHTML = n ? list.map(cardHtml).join('') : '<div class="empty" style="grid-column:1/-1">No platforms match. Loosen a filter or press Reset.</div>'; }
+  else { cards.hidden = true; tw.hidden = false; renderTable(list); }
+}
+
+/* ---------- versus: Miercom small multiples ---------- */
+function renderMiercom(){
+  const host = $('#multiples'); host.innerHTML = '';
+  // Append every figure shell first so each plot is measured at its final grid width.
+  const figs = MIERCOM.tests.map(t => {
+    const fig = document.createElement('figure');
+    fig.innerHTML = '<figcaption><h3>'+esc(t.title)+'</h3><span class="sub">'+esc(t.unit)+'</span></figcaption><div class="plot"></div><div class="delta">'+esc(t.delta)+'</div>';
+    host.appendChild(fig);
+    return fig;
+  });
+  MIERCOM.tests.forEach((t, idx) => {
+    const plot = $('.plot', figs[idx]);
+    const W = Math.max(150, plot.clientWidth || 180), H = 150, padT = 18, padB = 22, padL = 6, padR = 6;
+    const max = Math.max(...t.cisco, ...t.pan) * 1.12;
+    const svg = svgEl('svg', {viewBox:'0 0 '+W+' '+H, width:W, height:H, role:'img', 'aria-label':t.title+' Cisco vs Palo Alto'}, plot);
+    const y = v => padT + (1 - v/max) * (H - padT - padB);
+    const ax = svgEl('g', {class:'axis'}, svg);
+    svgEl('line', {class:'base', x1:padL, x2:W-padR, y1:y(0), y2:y(0)}, ax);
+    const groups = [{k:'cisco', lab:'Cisco 3110', vals:t.cisco, cls:['bar-cisco-off','bar-cisco']}, {k:'pan', lab:'PA-5220', vals:t.pan, cls:['bar-rival-off','bar-rival']}];
+    const gw = (W - padL - padR) / 2, bw = Math.min(22, gw/3.2), gap = 2;
+    groups.forEach((gr,gi) => {
+      const cx = padL + gw*gi + gw/2;
+      const g = svgEl('g', {class:'bargrp', tabindex:0}, svg);
+      svgEl('rect', {class:'bar-hit', x:cx-gw/2, y:padT-4, width:gw, height:H-padT-padB+4}, g);
+      gr.vals.forEach((v,vi) => {
+        const bx = cx - bw - gap/2 + vi*(bw+gap);
+        const top = y(v), h = y(0)-top;
+        svgEl('rect', {class:gr.cls[vi], x:bx, y:top, width:bw, height:h, rx:0}, g);
+        svgEl('rect', {class:gr.cls[vi], x:bx, y:top, width:bw, height:Math.min(4,h), rx:2}, g);
+      });
+      const vl = svgEl('text', {class:'vallab', x:cx, y:y(gr.vals[1])-5, 'text-anchor':'middle'}, g); vl.textContent = t.unit==='Gbps' ? gr.vals[1].toFixed(1) : fmtK(gr.vals[1]);
+      const cl = svgEl('text', {class:'catlab', x:cx, y:H-6}, g); cl.textContent = gr.lab;
+      const tipHtml = tipRows(gr.lab+' · '+t.title, [['Services off', gr.vals[0].toLocaleString('en-US')+' '+t.unit], ['Services on', gr.vals[1].toLocaleString('en-US')+' '+t.unit], ['Change', gr.vals[0]===gr.vals[1] ? 'none' : (Math.round((gr.vals[1]/gr.vals[0]-1)*1000)/10)+'%']]);
+      g.addEventListener('pointermove', e => showTip(tipHtml, e.clientX, e.clientY)); g.addEventListener('pointerleave', hideTip);
+      g.addEventListener('focus', () => { const b = g.getBoundingClientRect(); showTip(tipHtml, b.left, b.top); }); g.addEventListener('blur', hideTip);
+    });
+  });
+  const mt = $('#miercomTable');
+  mt.innerHTML = '<thead><tr><th>Test</th><th class="num">Cisco 3110 off</th><th class="num">Cisco 3110 on</th><th class="num">PA-5220 off</th><th class="num">PA-5220 on</th><th>Unit</th></tr></thead><tbody>'
+    + MIERCOM.tests.map(t => '<tr><td class="model">'+esc(t.title)+'</td>'+[...t.cisco,...t.pan].map(v => '<td class="num">'+esc(v.toLocaleString('en-US'))+'</td>').join('')+'<td>'+esc(t.unit)+'</td></tr>').join('')
+    + '<tr><td class="model">Three-year TCO</td><td class="num" colspan="2">'+fmtUSD(MIERCOM.tco.cisco.hw+MIERCOM.tco.cisco.sw)+'</td><td class="num" colspan="2">'+fmtUSD(MIERCOM.tco.pan.hw+MIERCOM.tco.pan.sw)+'</td><td>USD list</td></tr></tbody>';
+  const tco = $('#tcoChart');
+  const maxT = MIERCOM.tco.pan.hw + MIERCOM.tco.pan.sw;
+  tco.innerHTML = [['cisco','Cisco Secure Firewall 3110',MIERCOM.tco.cisco],['pan','Palo Alto Networks PA-5220',MIERCOM.tco.pan]].map(([k,lab,d]) => {
+    const tot = d.hw+d.sw; const hwc = k==='cisco' ? 'var(--accent)' : 'var(--rival)', swc = k==='cisco' ? 'var(--accent-tint)' : 'var(--rival-tint)';
+    return '<div class="tco-row '+k+'"><div class="who">'+esc(lab)+'</div><div class="bar" title="Hardware '+fmtUSD(d.hw)+', software '+fmtUSD(d.sw)+'"><i style="width:'+(d.hw/maxT*100)+'%;background:'+hwc+'"></i><i style="width:'+(d.sw/maxT*100)+'%;background:'+swc+'"></i></div><div class="tot">'+fmtUSD(tot)+(k==='cisco'?' <span class="delta" style="margin:0 0 0 6px">34.2% lower</span>':'')+'</div></div>';
+  }).join('');
+}
+$('#miercomTableBtn').addEventListener('click', e => { const w = $('#miercomTableWrap'); w.hidden = !w.hidden; e.currentTarget.setAttribute('aria-pressed', !w.hidden); e.currentTarget.textContent = w.hidden ? 'Show as table' : 'Hide table'; });
+
+/* ---------- versus: scorecard ---------- */
+function renderScorecard(){
+  const vs = state.vs;
+  const rows = DIMENSIONS.filter(d => vs==='all' ? true : vs==='pan' ? d.pan : d.forti);
+  const cats = ['all', ...new Set(DIMENSIONS.map(d => d.cat))];
+  $('#catchips').innerHTML = '<span class="glabel eyebrow">Dimension</span>' + cats.map(c => chip(c==='all'?'All':c, state.cat===c, 'data-cat="'+c+'"')).join('');
+  const shown = rows.filter(d => state.cat==='all' || d.cat===state.cat);
+  const wins = rows.length;
+  $('#tallyN').innerHTML = wins+'<small>/'+wins+'</small>';
+  $('#tallyL').textContent = vs==='all' ? 'head-to-head dimensions with a Cisco edge' : vs==='pan' ? 'dimensions where Cisco beats Palo Alto Networks' : 'dimensions where Cisco beats Fortinet';
+  const verdicts = {
+    all:['Cisco Secure Firewall holds full throughput with every security service on. The competition does not.', 'Miercom ran the Secure Firewall 3110 against the Palo Alto Networks PA-5220 with IPS and malware protection enabled. Cisco showed zero degradation in every throughput test; the PA-5220 lost 57 to 62 percent. Three-year cost came in 34 percent lower. Against both vendors, Cisco Talos analyzes more events, Secure Firewall identifies more applications, and only Cisco isolates instances with their own software versions.'],
+    pan:['Against Palo Alto Networks: 2.8 times the protected throughput, 34 percent lower three-year cost.', 'Independent Miercom testing of the Secure Firewall 3110 and PA-5220 on the same traffic: Cisco lost nothing when IPS, malware and URL protection were switched on, while the PA-5220 lost more than half its throughput. Cisco also identifies more applications, analyzes 60 percent more security events per day, and runs multi-instance without a shared PAN-OS version.'],
+    forti:['Against Fortinet: eight times the threat telemetry, more applications identified, and policy that fixes itself.', 'Cisco Talos analyzes 800 billion events a day to FortiGuard\'s 100 billion. Secure Firewall ships 7,341 application detectors to FortiOS 7.6\'s 5,749. Secure Firewall instances restart and upgrade independently where VDOMs reboot together, and Policy Analyzer and Optimizer remediates shadowed and redundant rules automatically where FortiManager only reports them.']
+  };
+  $('#verdictH').textContent = verdicts[vs][0]; $('#verdictP').textContent = verdicts[vs][1];
+  $('#miercomBlock').hidden = vs==='forti';
+  const sc = $('#scorecard'); sc.classList.toggle('two', vs!=='all');
+  const hide = vs==='pan' ? ' data-hide-forti' : vs==='forti' ? ' data-hide-pan' : '';
+  const head = '<div class="sc-head"'+hide+'><div>Dimension</div><div class="cisco">Cisco Secure Firewall</div><div class="pan">Palo Alto Networks</div><div class="forti">Fortinet FortiGate</div></div>';
+  const cell = (c, cls) => c ? '<div class="'+cls+'" data-col="'+(cls==='pan'?'Palo Alto Networks':'Fortinet')+'"><span class="fig">'+esc(c.fig)+'</span>'+esc(c.text)+'</div>' : '<div class="'+cls+' na" data-col="'+(cls==='pan'?'Palo Alto Networks':'Fortinet')+'">Not in test set</div>';
+  sc.innerHTML = head + shown.map(d => '<div class="sc-row"'+hide+'><div class="dim"><span class="cat">'+esc(d.cat)+'</span>'+esc(d.dim)+'<span class="src">'+esc(d.src)+'</span></div>'
+    + '<div class="cisco" data-col="Cisco Secure Firewall"><span class="win">Cisco edge</span><span class="fig">'+esc(d.cisco.fig)+'</span>'+esc(d.cisco.text)+'</div>'
+    + cell(d.panC,'pan') + cell(d.fortiC,'forti') + '</div>').join('')
+    + (shown.length ? '' : '<div class="empty">No dimensions in this category for the selected competitor.</div>');
+}
+$('#catchips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; state.cat = b.dataset.cat; store('cfd-state', state); renderScorecard(); });
+document.querySelectorAll('.tabs [role=tab]').forEach(b => b.addEventListener('click', () => { state.vs = b.dataset.vs; document.querySelectorAll('.tabs [role=tab]').forEach(x => x.setAttribute('aria-selected', x===b)); store('cfd-state', state); renderScorecard(); }));
+document.querySelectorAll('.tabs [role=tab]').forEach(x => x.setAttribute('aria-selected', x.dataset.vs===state.vs));
+
+$('#badges').innerHTML = BADGES.map(b => '<div class="badge"><div class="who">'+esc(b.who)+'</div><div class="what">'+esc(b.what)+'</div><p>'+esc(b.text)+'</p><a href="'+esc(b.url)+'" target="_blank" rel="noopener">Source</a></div>').join('');
+$('#sourceList').innerHTML = SOURCES.map(s => '<li>'+esc(s)+'</li>').join('');
+
+/* ---------- boot ---------- */
+function renderAll(){ renderFilterChips(); renderResults(); renderMiercom(); renderScorecard(); }
+renderAll();
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { renderResults(); renderMiercom(); }, 120); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { renderResults(); });
+</script>
+</body>
+</html>
