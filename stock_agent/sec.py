@@ -85,6 +85,14 @@ class Client:
         self.gap = 1.0 / per_second
         self.lock = threading.Lock()
         self.next_slot = 0.0
+        self.warned = False
+
+    def _warn_once(self, url: str, r) -> None:
+        if not self.warned:
+            self.warned = True
+            body = " ".join(r.text[:300].split())
+            log.warning("SEC answered HTTP %s for %s (User-Agent: %r): %s",
+                        r.status_code, url, self.session.headers.get("User-Agent"), body)
 
     def _wait_turn(self) -> None:
         with self.lock:
@@ -108,6 +116,7 @@ class Client:
             if r.status_code == 404:
                 return None
             if r.status_code in (403, 429, 500, 502, 503, 504):
+                self._warn_once(url, r)
                 last = RuntimeError(f"HTTP {r.status_code} from SEC for {url}")
                 if r.status_code == 403 and attempt >= 1:
                     break  # blocked: retrying will not help

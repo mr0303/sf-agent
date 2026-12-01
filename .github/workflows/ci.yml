@@ -23,6 +23,18 @@ jobs:
         run: pip install -r requirements.txt pytest
       - name: Tests (made-up data)
         run: python -m pytest -q tests
+      - name: Check SEC access
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: |
+          check() {
+            code=$(curl -s -o /tmp/sec.txt -w "%{http_code}" -A "$1" --compressed \
+              "https://data.sec.gov/submissions/CIK0000320193.json")
+            echo "User-Agent [$1] -> HTTP $code: $(head -c 200 /tmp/sec.txt | tr -s '[:space:]' ' ')"
+          }
+          check "${SEC_USER_AGENT:-stock-agent research script mr0303@users.noreply.github.com}"
+          check "Stock Agent Research admin@stockagent-research.org"
+          check "python-requests/2.32"
       - name: Restore downloaded filings (cache)
         uses: actions/cache@v6
         with:
