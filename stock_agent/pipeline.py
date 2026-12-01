@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import data, model, report, universe
+from . import data, fundamentals, model, report, sec, universe
 
 log = logging.getLogger(__name__)
 
@@ -80,13 +80,16 @@ def market_backdrop(market: pd.DataFrame, demo: bool) -> list[list[str]]:
 def run(
     out_dir: str | Path = "reports", years: float = 10, top_n: int = 20,
     limit: int | None = None, extra_tickers: list[str] | None = None,
-    demo: bool = False, enrich: bool = True,
+    demo: bool = False, enrich: bool = True, use_fundamentals: bool = True,
+    cache_dir: str | Path = ".cache",
 ) -> dict:
     out_dir = Path(out_dir)
     extra_tickers = [universe.to_yahoo(t) for t in (extra_tickers or [])]
 
     if demo:
         close_all, volume_all, uni = data.demo_prices(years=min(years, 8))
+        prices = data.Prices(close_all, close_all.copy(), volume_all,
+                             pd.DataFrame(0.0, index=close_all.index, columns=close_all.columns))
         source, label = "made-up demo data", "DEMO DATA"
     else:
         uni, source = universe.load_sp500()
@@ -97,8 +100,8 @@ def run(
                 uni.loc[len(uni)] = {"ticker": t, "name": t, "sector": "Other (added by you)"}
         label = "S&P 500" if not limit else f"first {limit} S&P 500 stocks (test run)"
         tickers = uni["ticker"].tolist()
-        close_all, volume_all = data.download_prices(tickers + data.MARKET_TICKERS, years=years)
-        got = len(set(tickers) & set(close_all.columns))
+        prices = data.download_prices(tickers + data.MARKET_TICKERS, years=years)
+        got = len(set(tickers) & set(prices.close.columns))
         log.info("got prices for %d of %d tickers", got, len(tickers))
         if got < 0.6 * len(tickers):
             raise RuntimeError(
@@ -107,37 +110,79 @@ def run(
             )
 
     uni = uni.set_index("ticker")
+    close_all = prices.close
     stock_cols = [c for c in close_all.columns if c in uni.index]
-    market = close_all[[c for c in data.MARKET_TICKERS if c in close_all.columns]]
-    close, volume = close_all[stock_cols], volume_all[stock_cols]
+    mkt_cols = [c for c in data.MARKET_TICKERS if c in close_all.columns]
 
     # drop days where almost nothing traded (holidays that slipped in), fill tiny gaps
-    busy = close.notna().mean(axis=1) > 0.5
-    close, volume, market = close[busy].ffill(limit=3), volume[busy].ffill(limit=3), market[busy].ffill(limit=3)
+    busy = close_all[stock_cols].notna().mean(axis=1) > 0.5
+    close = close_all.loc[busy, stock_cols].ffill(limit=3)
+    market = close_all.loc[busy, mkt_cols].ffill(limit=3)
+    close_split = prices.close_split.loc[busy, stock_cols].ffill(limit=3)
+    volume = prices.volume.loc[busy, stock_cols].ffill(limit=3)
+    splits = prices.splits.loc[busy].reindex(columns=stock_cols).fillna(0.0)
     as_of = close.index[-1]
+    spy = market["SPY"] if "SPY" in market else None
+
+    fund = None
+    if use_fundamentals:
+        dates = model.sample_dates(close.index)
+        if demo:
+            sec_data, yahoo, cik_of = fundamentals.demo_sources(close, stock_cols)
+        else:
+            cik_of = {t: c for t, c in uni.get("cik", pd.Series(dtype=float)).items() if pd.notna(c)}
+            missing = [t for t in stock_cols if t not in cik_of]
+            if missing:
+                try:
+                    lookup = sec.ticker_map()
+                    cik_of.update({t: lookup[t] for t in missing if t in lookup})
+                except Exception as exc:
+                    log.warning("SEC ticker list failed: %s", exc)
+            sec_data = sec.load_all([cik_of[t] for t in stock_cols if t in cik_of], cache_dir,
+                                    start=str(close.index[0].date()))
+            yahoo = data.yahoo_earnings(stock_cols, cache_dir)
+        if spy is None:
+            spy_like = np.exp(np.log(close).diff().mean(axis=1).fillna(0).cumsum())
+        else:
+            spy_like = spy
+        fund = fundamentals.build(dates, stock_cols, close, close_split, volume, splits,
+                                  spy_like, cik_of, sec_data, yahoo)
+        log.info("fundamentals: filings for %d of %d stocks, analyst surprises for %d",
+                 fund.coverage["sec_companies"], len(stock_cols), fund.coverage["yahoo_surprise"])
 
     panel = model.build_panel(
-        close, volume, uni["sector"], market["SPY"] if "SPY" in market else None
+        close, volume, uni["sector"], spy,
+        extra=fund.features if fund else None, sector_neutral=fundamentals.SECTOR_NEUTRAL,
     )
-    log.info("testing the model on history ...")
+    log.info("testing the model on history (%d inputs) ...", len(panel.features))
     bt = model.walk_forward(panel, top_n=top_n)
     log.info("back-test: rank correlation %.3f over %d months",
              bt.summary["ic_mean"], bt.summary["months"])
+    bt_price = None
+    if len(panel.features) > len(model.PRICE_FEATURES):
+        bt_price = model.walk_forward(panel, top_n=top_n, features=model.PRICE_FEATURES)
+        log.info("back-test, prices only: rank correlation %.3f", bt_price.summary["ic_mean"])
+    signals = model.signal_table(panel, bt)
     preds = model.forecast_latest(panel, bt)
     preds.insert(0, "name", uni["name"].reindex(preds.index))
     preds.insert(1, "sector", uni["sector"].reindex(preds.index))
+    if fund is not None:
+        preds = preds.join(fund.last)
+        preds["next_earnings"] = pd.Series(fund.next_earnings).reindex(preds.index)
 
     picks = list(preds.head(top_n).index) + list(preds.tail(top_n).index)
     picks += [t for t in extra_tickers if t in preds.index and t not in picks]
     extra = data.enrich(picks) if (enrich and not demo) else {}
 
     scorecard = live_scorecard(out_dir, close, top_n=top_n)
-    meta = {"as_of": as_of, "universe_label": label, "universe_source": source, "demo": demo}
+    meta = {"as_of": as_of, "universe_label": label, "universe_source": source, "demo": demo,
+            "coverage": fund.coverage if fund else None}
     md = report.build_markdown(preds, bt, extra, market_backdrop(market, demo),
-                               scorecard, meta, top_n=top_n)
+                               scorecard, meta, top_n=top_n, bt_price=bt_price, signals=signals)
     paths = report.write_outputs(out_dir, md, preds, extra, as_of)
     log.info("report written to %s", paths["report"])
-    return {"preds": preds, "backtest": bt, "paths": paths, "as_of": as_of, "extra": extra}
+    return {"preds": preds, "backtest": bt, "backtest_price": bt_price, "signals": signals,
+            "paths": paths, "as_of": as_of, "extra": extra, "fundamentals": fund}
 
 
 def show(tickers: list[str], out_dir: str | Path = "reports") -> str:
@@ -163,7 +208,10 @@ def show(tickers: list[str], out_dir: str | Path = "reports") -> str:
             f"  Chance up:            {report.pct(r['p_up'], 0, sign=False)}",
             f"  Vs average stock:     {report.pct(r['vs_market'])}",
             f"  Why:                  {r['why']}",
-            "",
         ]
+        if "pe" in df.columns:
+            lines.append(f"  Fundamentals:         {report.fund_line(r)}")
+            lines.append(f"  Last earnings:        {report.earnings_line(r)}")
+        lines.append("")
     lines.append(report.DISCLAIMER)
     return "\n".join(lines)

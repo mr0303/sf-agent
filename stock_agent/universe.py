@@ -39,6 +39,8 @@ def _clean(df: pd.DataFrame) -> pd.DataFrame:
             "sector": df[cols["gics sector"]].astype(str).str.strip(),
         }
     )
+    if "cik" in cols:
+        out["cik"] = pd.to_numeric(df[cols["cik"]], errors="coerce").astype("Int64")
     out = out[out["ticker"].str.len() > 0].drop_duplicates("ticker")
     if len(out) < 400:
         raise ValueError(f"only {len(out)} tickers found, expected about 500")

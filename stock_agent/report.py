@@ -54,7 +54,7 @@ def _picks_table(df: pd.DataFrame, extra: dict, as_of: pd.Timestamp) -> str:
         analyst = (
             f"{money(target)} ({pct(target / r['price'] - 1, 0)})" if target else "n/a"
         )
-        earn = e.get("earnings_date")
+        earn = e.get("earnings_date") or (r.get("next_earnings") if isinstance(r.get("next_earnings"), str) else None)
         flag = ""
         if earn and as_of <= pd.Timestamp(earn) <= horizon_end:
             flag = f" ⚠️ earnings {earn}"
@@ -71,6 +71,45 @@ def _picks_table(df: pd.DataFrame, extra: dict, as_of: pd.Timestamp) -> str:
     )
 
 
+def _num(x, fmt="{:.1f}") -> str:
+    return "n/a" if x is None or pd.isna(x) else fmt.format(x)
+
+
+def fund_line(r) -> str:
+    parts = []
+    if pd.notna(r.get("pe")):
+        parts.append(f"P/E {_num(r['pe'])}")
+    elif pd.notna(r.get("ps")):
+        parts.append("losing money (no P/E)")
+    if pd.notna(r.get("ps")):
+        parts.append(f"price/sales {_num(r['ps'])}")
+    if pd.notna(r.get("rev_growth")):
+        parts.append(f"sales {pct(r['rev_growth'], 0)} vs a year ago")
+    if pd.notna(r.get("gross_margin")):
+        parts.append(f"gross margin {pct(r['gross_margin'], 0, sign=False)}")
+    if pd.notna(r.get("roe")):
+        parts.append(f"return on equity {pct(r['roe'], 0, sign=False)}")
+    return ", ".join(parts) if parts else "no filing data"
+
+
+def earnings_line(r) -> str:
+    parts = []
+    when = r.get("last_earnings")
+    if isinstance(when, str) and when:
+        move = r.get("earnings_move")
+        parts.append(f"{when}, stock moved {pct(move)} vs the market over 3 days"
+                     if pd.notna(move) else when)
+    sue = r.get("sue")
+    if pd.notna(sue):
+        word = ("well above" if sue > 1 else "a bit above" if sue > 0
+                else "a bit below" if sue > -1 else "well below")
+        parts.append(f"quarterly profit {word} a year ago")
+    s = r.get("eps_surprise")
+    if pd.notna(s):
+        parts.append(f"{'beat' if s >= 0 else 'missed'} analyst EPS estimate by {abs(s) * 100:.0f}%")
+    return "; ".join(parts) if parts else "no recent earnings data"
+
+
 def _details(df: pd.DataFrame, extra: dict) -> str:
     out = []
     for t, r in df.iterrows():
@@ -81,6 +120,9 @@ def _details(df: pd.DataFrame, extra: dict) -> str:
             f"- **Price facts:** 12-month trend {pct(r['trend_12m'], 0)}, "
             f"last month {pct(r['move_1m'], 0)}, yearly volatility {pct(r['volatility'], 0, sign=False)}."
         )
+        if "pe" in df.columns:
+            out.append(f"- **Fundamentals (SEC filings):** {fund_line(r)}.")
+            out.append(f"- **Last earnings:** {earnings_line(r)}.")
         facts = []
         if e.get("market_cap"):
             facts.append(f"size {_big(e['market_cap'])}")
@@ -149,6 +191,68 @@ def _backtest_section(bt: Backtest) -> str:
     return "\n".join(lines)
 
 
+def _compare_section(bt: Backtest, bt_price: Backtest | None) -> str:
+    if bt_price is None:
+        return ""
+    a, b = bt_price.summary, bt.summary
+    n = b["top_n"]
+    rows = [
+        ["Did higher-ranked stocks do better? (rank correlation)",
+         f"{a['ic_mean']:+.3f} (t {a['ic_t']:.1f})", f"{b['ic_mean']:+.3f} (t {b['ic_t']:.1f})"],
+        ["Months where the ranking pointed the right way",
+         pct(a["ic_positive"], 0, sign=False), pct(b["ic_positive"], 0, sign=False)],
+        [f"Top {n} vs the average stock, per month", pct(a["top_vs_all"], 2), pct(b["top_vs_all"], 2)],
+        [f"Months the top {n} beat the average", pct(a["top_win_rate"], 0, sign=False),
+         pct(b["top_win_rate"], 0, sign=False)],
+        [f"Bottom {n} vs the average stock, per month", pct(a["bottom_vs_all"], 2), pct(b["bottom_vs_all"], 2)],
+        ["Price landed inside the 'likely range'", pct(a["range_hit"], 0, sign=False),
+         pct(b["range_hit"], 0, sign=False)],
+    ]
+    better = b["ic_mean"] - a["ic_mean"]
+    if better > 0.01 and b["ic_t"] > a["ic_t"]:
+        note = "Adding fundamentals and earnings data **helped** in the back-test."
+    elif better < -0.01:
+        note = "Adding fundamentals and earnings data **made the back-test worse**."
+    else:
+        note = "Adding fundamentals and earnings data made **little difference** in the back-test."
+    return "\n".join([
+        "### Prices only vs prices + fundamentals + earnings",
+        "",
+        note + " Both versions were tested on the same months, the same way.",
+        "",
+        _table(["Question", "Prices only", "With fundamentals + earnings"], rows),
+        "",
+    ])
+
+
+def _signals_section(signals: pd.DataFrame | None) -> str:
+    if signals is None or signals.empty:
+        return ""
+    order = {"Price": 0, "Fundamentals": 1, "Earnings": 2}
+    sig = signals.assign(o=signals["group"].map(order).fillna(3), a=-signals["t"].abs().fillna(0))
+    rows = []
+    for f, r in sig.sort_values(["o", "a"]).iterrows():
+        t = r["t"]
+        if pd.notna(t) and t >= 2 and r["ic"] > 0:
+            word = "Higher was better"
+        elif pd.notna(t) and t <= -2 and r["ic"] < 0:
+            word = "Higher was worse"
+        else:
+            word = "No clear link"
+        rows.append([r["group"], r["label"], f"{r['ic']:+.3f}" if pd.notna(r["ic"]) else "n/a",
+                     f"{t:.1f}" if pd.notna(t) else "n/a", word,
+                     pct(r["coverage"], 0, sign=False)])
+    return "\n".join([
+        "### Which inputs mattered on their own",
+        "",
+        "Each input tested alone over the same months. A rank correlation near 0 means it told us "
+        "nothing about next month. A t-stat beyond ±2 means the link was steady, not luck.",
+        "",
+        _table(["Type", "Input", "Rank correlation", "t-stat", "Verdict", "Data coverage"], rows),
+        "",
+    ])
+
+
 def _scorecard_section(sc: dict | None) -> str:
     if not sc:
         return ("No live results yet. This fills in once forecasts are at least one "
@@ -169,9 +273,17 @@ def _scorecard_section(sc: dict | None) -> str:
     ])
 
 
+def _coverage_line(cov: dict | None) -> str:
+    if not cov:
+        return ""
+    return (f"Data found: SEC filings for {cov['sec_companies']} of {cov['tickers']} stocks, "
+            f"analyst EPS estimates for {cov['yahoo_surprise']}.\n")
+
+
 def build_markdown(
     preds: pd.DataFrame, bt: Backtest, extra: dict, backdrop: list[list[str]],
     scorecard: dict | None, meta: dict, top_n: int = 20,
+    bt_price: Backtest | None = None, signals: pd.DataFrame | None = None,
 ) -> str:
     as_of = meta["as_of"]
     top, bottom = preds.head(top_n), preds.tail(top_n).iloc[::-1]
@@ -189,6 +301,11 @@ def build_markdown(
         verdict(bt.summary) + " Details are in the back-test section below.",
         "",
     ]
+    if bt_price is not None:
+        parts[-1:-1] = ["",
+            f"Back-test rank correlation: {bt_price.summary['ic_mean']:+.3f} with prices only, "
+            f"{bt.summary['ic_mean']:+.3f} with fundamentals and earnings added "
+            "(0 = no skill, +0.05 = good for this kind of model)."]
     if backdrop:
         parts += ["## Market backdrop", "", _table(["Measure", "Latest", "Source"], backdrop), ""]
     parts += [
@@ -205,8 +322,12 @@ def build_markdown(
         _details(top.head(10), extra),
         "## Back-test: how the model did on past data",
         "",
+        _compare_section(bt, bt_price),
+        "### Details for the model used today" if bt_price is not None else "",
+        "",
         _backtest_section(bt),
         "",
+        _signals_section(signals),
         "## Live scorecard: how past reports turned out",
         "",
         _scorecard_section(scorecard),
@@ -222,17 +343,20 @@ def build_markdown(
         "",
         "## Limits you should know",
         "",
-        "- The model only looks at price and volume history. It does not read news, earnings or the economy. Those are shown next to the picks so you can judge them yourself.",
+        "- The model uses price history, company filings and earnings results. It does not read news or the economy. News is shown next to the picks so you can judge it yourself.",
+        "- Financial numbers are used only from the day after they were filed with the SEC, so the back-test does not peek at the future.",
         "- The back-test uses today's list of companies for past years. Companies that dropped out of the index are missing. This makes past results look a bit better than they really were.",
         "- The back-test ignores trading costs and taxes.",
         "- One month is short. Most of any stock's 1-month move is noise that no model can predict.",
         "",
         "## Data sources",
         "",
-        f"- Prices, volumes, analyst targets, company facts, news: Yahoo Finance.",
+        "- Prices, volumes, analyst targets and ratings, EPS estimates vs actuals, news: Yahoo Finance.",
+        "- Sales, profit, cash flow, assets, equity, share counts, earnings release dates: SEC EDGAR filings (10-Q, 10-K, 8-K).",
         f"- Stock list: {meta['universe_source']}.",
         "- Interest rates: FRED (Federal Reserve Bank of St. Louis).",
         "",
+        _coverage_line(meta.get("coverage")),
         f"The full list of all {len(preds)} stocks is in `latest.csv` in this folder.",
         "",
     ]
