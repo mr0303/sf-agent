@@ -1,0 +1,36 @@
+name: Checks
+
+# Runs on every pull request: the tests, then a small live run against
+# Yahoo Finance to prove the data feed works from GitHub.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -r requirements.txt pytest
+      - name: Tests (made-up data)
+        run: python -m pytest -q tests
+      - name: Live check with Yahoo Finance (60 stocks)
+        run: python -m stock_agent run --limit 60 --years 7 --top 5 --out live_check
+      - name: Show the live check report
+        if: always()
+        run: test -f live_check/latest.md && cat live_check/latest.md >> "$GITHUB_STEP_SUMMARY" || echo "No report was produced" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: live-check-report
+          path: live_check/
+          if-no-files-found: ignore
