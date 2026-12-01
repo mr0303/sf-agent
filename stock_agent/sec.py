@@ -80,11 +80,23 @@ class Client:
     def __init__(self, user_agent: str | None = None, per_second: float = 8.0):
         self.session = requests.Session()
         self.session.mount("https://", HTTPAdapter(pool_connections=4, pool_maxsize=8))
-        ua = user_agent or os.environ.get("SEC_USER_AGENT", "").strip() or DEFAULT_UA
+        ua = user_agent or os.environ.get("SEC_USER_AGENT", "").strip()
+        if not ua:
+            log.warning("SEC_USER_AGENT is not set. SEC usually refuses requests without a real "
+                        "name and email, e.g. 'Jane Tan jane@example.com'. Company filings may be missing.")
+            ua = DEFAULT_UA
         self.session.headers.update({"User-Agent": ua, "Accept-Encoding": "gzip, deflate"})
         self.gap = 1.0 / per_second
         self.lock = threading.Lock()
         self.next_slot = 0.0
+        self.warned = False
+
+    def _warn_once(self, url: str, r) -> None:
+        if not self.warned:
+            self.warned = True
+            body = " ".join(r.text[:300].split())
+            log.warning("SEC answered HTTP %s for %s (User-Agent: %r): %s",
+                        r.status_code, url, self.session.headers.get("User-Agent"), body)
 
     def _wait_turn(self) -> None:
         with self.lock:
@@ -108,6 +120,7 @@ class Client:
             if r.status_code == 404:
                 return None
             if r.status_code in (403, 429, 500, 502, 503, 504):
+                self._warn_once(url, r)
                 last = RuntimeError(f"HTTP {r.status_code} from SEC for {url}")
                 if r.status_code == 403 and attempt >= 1:
                     break  # blocked: retrying will not help
