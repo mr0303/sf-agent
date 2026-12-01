@@ -12,7 +12,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -23,7 +23,15 @@ jobs:
         run: pip install -r requirements.txt pytest
       - name: Tests (made-up data)
         run: python -m pytest -q tests
-      - name: Live check with Yahoo Finance (full S&P 500)
+      - name: Restore downloaded filings (cache)
+        uses: actions/cache@v6
+        with:
+          path: .cache
+          key: stock-data-${{ github.run_id }}
+          restore-keys: stock-data-
+      - name: Live check with Yahoo Finance and SEC (full S&P 500)
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: python -m stock_agent run --out live_check
       - name: Show the live check report
         if: always()

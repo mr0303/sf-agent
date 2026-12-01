@@ -15,6 +15,7 @@ No price history from the future is ever used to build a forecast.
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -22,17 +23,20 @@ import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.linear_model import Ridge
 
+log = logging.getLogger(__name__)
+
 HORIZON = 21          # trading days ahead (about one month)
 STEP = 7              # take one sample every 7 trading days
 H_STEPS = HORIZON // STEP   # horizon measured in samples (3)
 MIN_HISTORY = 252     # a stock needs about a year of prices before we score it
 MIN_TRAIN_STEPS = 100  # about 3 years of samples before the first test
 
-FEATURES = [
+PRICE_FEATURES = [
     "mom_12_1", "mom_6_1", "mom_3m", "rev_1m", "rev_1w", "vol_20", "vol_60",
     "high_52w", "ma_50_200", "px_ma200", "rsi_14", "beta_252", "volume_trend",
     "sector_mom",
 ]
+FEATURES = PRICE_FEATURES  # old name
 
 # feature -> (what a high value means, what a low value means)
 PLAIN = {
@@ -50,7 +54,38 @@ PLAIN = {
     "beta_252": ("moves more than the market", "moves less than the market"),
     "volume_trend": ("trading volume rising", "trading volume fading"),
     "sector_mom": ("its sector is strong", "its sector is weak"),
+    "ey": ("cheap vs its profits", "expensive vs its profits"),
+    "bm": ("cheap vs its book value", "expensive vs its book value"),
+    "sp": ("cheap vs its sales", "expensive vs its sales"),
+    "cfp": ("strong cash flow for its price", "weak cash flow for its price"),
+    "roe": ("high return on equity", "low return on equity"),
+    "gpa": ("high gross profit per dollar of assets", "low gross profit per dollar of assets"),
+    "rev_g": ("sales growing fast", "sales growing slowly or shrinking"),
+    "asset_g": ("balance sheet growing fast", "balance sheet growing slowly"),
+    "accruals": ("profit not backed by cash", "profit well backed by cash"),
+    "sue": ("profit well up vs a year ago", "profit down vs a year ago"),
+    "ear": ("stock jumped on its last earnings", "stock fell on its last earnings"),
+    "eps_surprise": ("beat analyst estimates", "missed analyst estimates"),
 }
+
+# short names for tables
+LABEL = {
+    "mom_12_1": "12-month trend", "mom_6_1": "6-month trend", "mom_3m": "3-month move",
+    "rev_1m": "Last month's move", "rev_1w": "Last week's move", "vol_20": "Jumpiness (1 month)",
+    "vol_60": "Jumpiness (3 months)", "high_52w": "Distance from 52-week high",
+    "ma_50_200": "50-day vs 200-day average", "px_ma200": "Price vs 200-day average",
+    "rsi_14": "RSI (overbought / oversold)", "beta_252": "Moves with the market (beta)",
+    "volume_trend": "Trading volume trend", "sector_mom": "Sector's 3-month move",
+    "ey": "Profit / market value (inverse P/E)", "bm": "Book value / market value",
+    "sp": "Sales / market value", "cfp": "Cash flow / market value",
+    "roe": "Return on equity", "gpa": "Gross profit / assets", "rev_g": "Sales growth (1 year)",
+    "asset_g": "Asset growth (1 year)", "accruals": "Profit not backed by cash (accruals)",
+    "sue": "Quarterly profit vs a year ago", "ear": "Stock move on last earnings",
+    "eps_surprise": "EPS vs analyst estimate",
+}
+GROUP = {**{f: "Price" for f in PRICE_FEATURES},
+         **{f: "Fundamentals" for f in ("ey", "bm", "sp", "cfp", "roe", "gpa", "rev_g", "asset_g", "accruals")},
+         **{f: "Earnings" for f in ("sue", "ear", "eps_surprise")}}
 
 
 # --------------------------------------------------------------------------
@@ -109,6 +144,29 @@ class Panel:
     data: pd.DataFrame        # one row per (date, ticker)
     dates: pd.DatetimeIndex   # the sample days
     raw_last: pd.DataFrame    # un-ranked features on the last day
+    features: list = field(default_factory=lambda: list(PRICE_FEATURES))
+
+
+def sample_positions(n: int) -> np.ndarray:
+    """Every STEP-th trading day, always including the last one."""
+    return np.arange(n - 1, MIN_HISTORY, -STEP)[::-1]
+
+
+def sample_dates(index: pd.DatetimeIndex) -> pd.DatetimeIndex:
+    return index[sample_positions(len(index))]
+
+
+def _rank(f: pd.DataFrame, groups: pd.Series | None) -> pd.DataFrame:
+    """Percent rank across stocks on each date (-0.5 to +0.5).
+    With groups: rank within each sector (sectors with < 5 stocks use the overall rank)."""
+    overall = f.rank(axis=1, pct=True)
+    if groups is None:
+        return overall - 0.5
+    g = groups.reindex(f.columns).fillna("Unknown")
+    within = f.T.groupby(g.to_numpy()).rank(pct=True).T
+    small = g.map(g.value_counts()) < 5
+    within.loc[:, small.to_numpy()] = overall.loc[:, small.to_numpy()]
+    return within - 0.5
 
 
 def build_panel(
@@ -116,7 +174,11 @@ def build_panel(
     volume: pd.DataFrame,
     sectors: pd.Series,
     market_close: pd.Series | None = None,
+    extra: dict[str, pd.DataFrame] | None = None,
+    sector_neutral: set | frozenset = frozenset(),
+    min_coverage: float = 0.2,
 ) -> Panel:
+    """extra: more inputs, already as of each sample date (dates x tickers)."""
     close = close.sort_index()
     volume = volume.reindex_like(close)
     n = len(close)
@@ -128,7 +190,7 @@ def build_panel(
     feats = raw_features(close, volume, sectors)
     logp = np.log(close)
 
-    idx = np.arange(n - 1, MIN_HISTORY, -STEP)[::-1]  # last day is always a sample
+    idx = sample_positions(n)  # last day is always a sample
     dates = close.index[idx]
     px = close.iloc[idx]
     valid = feats["mom_12_1"].iloc[idx].notna() & px.notna()
@@ -156,9 +218,21 @@ def build_panel(
     spread_est = spread_est.fillna(spread.shift(H_STEPS).expanding().median()).fillna(0.07)
 
     mi = pd.MultiIndex.from_product([dates, close.columns], names=["date", "ticker"])
+    sampled = {k: feats[k].iloc[idx] for k in PRICE_FEATURES}
+    features = list(PRICE_FEATURES)
+    raw_last = pd.DataFrame({k: v.iloc[-1] for k, v in feats.items()})
+    for k, frame in (extra or {}).items():
+        frame = frame.reindex(index=dates, columns=close.columns)
+        cover = frame.where(valid).notna().to_numpy().sum() / max(valid.to_numpy().sum(), 1)
+        if cover < min_coverage:
+            log.info("input %s left out: data for only %.0f%% of stock-dates", k, 100 * cover)
+            continue
+        sampled[k] = frame
+        features.append(k)
+        raw_last[k] = frame.iloc[-1]
     cols = {
-        k: (feats[k].iloc[idx].where(valid).rank(axis=1, pct=True) - 0.5).to_numpy().ravel()
-        for k in FEATURES
+        k: _rank(sampled[k].where(valid), sectors if k in sector_neutral else None).to_numpy().ravel()
+        for k in features
     }
     cols.update(
         y=y.to_numpy().ravel(),
@@ -173,8 +247,7 @@ def build_panel(
     data["spread"] = np.repeat(spread_est.to_numpy(), ncol)
     data = data[valid.to_numpy().ravel() & data["sigma"].notna().to_numpy()]
 
-    raw_last = pd.DataFrame({k: v.iloc[-1] for k, v in feats.items()})
-    return Panel(data=data, dates=dates, raw_last=raw_last)
+    return Panel(data=data, dates=dates, raw_last=raw_last, features=features)
 
 
 # --------------------------------------------------------------------------
@@ -184,20 +257,22 @@ def build_panel(
 class Fitted:
     gb: HistGradientBoostingRegressor
     ridge: Ridge
+    features: list
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
+        X = X[self.features]
         return 0.5 * self.gb.predict(X) + 0.5 * self.ridge.predict(X.fillna(0.0))
 
 
-def fit(train: pd.DataFrame) -> Fitted:
-    X, y = train[FEATURES], train["y"]
+def fit(train: pd.DataFrame, features: list[str]) -> Fitted:
+    X, y = train[features], train["y"]
     gb = HistGradientBoostingRegressor(
         max_depth=3, learning_rate=0.05, max_iter=150,
         min_samples_leaf=max(50, len(train) // 400),
         l2_regularization=1.0, random_state=0,
     ).fit(X, y)
     ridge = Ridge(alpha=100.0).fit(X.fillna(0.0), y)
-    return Fitted(gb, ridge)
+    return Fitted(gb, ridge, list(features))
 
 
 def _prob_up(mu: np.ndarray, sigma: np.ndarray, errors: np.ndarray | None) -> np.ndarray:
@@ -227,9 +302,11 @@ class Backtest:
     by_year: pd.DataFrame
     summary: dict = field(default_factory=dict)
     errors: np.ndarray | None = None   # used to size ranges for today's forecast
+    features: list = field(default_factory=list)
 
 
-def walk_forward(panel: Panel, top_n: int = 20) -> Backtest:
+def walk_forward(panel: Panel, top_n: int = 20, features: list[str] | None = None) -> Backtest:
+    features = list(features or panel.features)
     d = panel.data
     done = d[d["fwd"].notna()]
     k_all = np.sort(done["k"].unique())
@@ -247,9 +324,9 @@ def walk_forward(panel: Panel, top_n: int = 20) -> Backtest:
         train = done[done["k"] <= ks[0] - H_STEPS]
         if train["k"].nunique() < MIN_TRAIN_STEPS - H_STEPS:
             continue
-        model = fit(train)
+        model = fit(train, features)
         test = done[done["k"].isin(ks)].copy()
-        test["score"] = model.predict(test[FEATURES])
+        test["score"] = model.predict(test)
         test["mu"] = test["drift"] + test["score"] * test["spread"]
         lo, hi = _band(errors_so_far)
         test["lo"] = test["mu"] + lo * test["sigma"]
@@ -313,7 +390,28 @@ def walk_forward(panel: Panel, top_n: int = 20) -> Backtest:
         "top_n": top_n,
     }
     return Backtest(oos=oos, by_date=by_date, by_year=by_year, summary=summary,
-                    errors=oos["err"].dropna().to_numpy())
+                    errors=oos["err"].dropna().to_numpy(), features=features)
+
+
+def signal_table(panel: Panel, bt: Backtest) -> pd.DataFrame:
+    """Each input on its own: did a higher value go with a better next month?"""
+    d = panel.data[panel.data.index.get_level_values("date").isin(bt.by_date.index)]
+    rows = []
+    for f in panel.features:
+        sub = d[[f, "fwd"]].dropna()
+        ics = []
+        for _, g in sub.groupby(level="date"):
+            if len(g) >= 20:
+                ics.append(g[f].rank().corr(g["fwd"].rank()))
+        ics = pd.Series(ics, dtype=float).dropna()
+        sd = ics.std(ddof=1) if len(ics) > 2 else np.nan
+        rows.append({
+            "feature": f, "group": GROUP.get(f, ""), "label": LABEL.get(f, f),
+            "ic": ics.mean() if len(ics) else np.nan,
+            "t": ics.mean() / sd * np.sqrt(len(ics)) if sd and sd > 0 else np.nan,
+            "months": len(ics), "coverage": float(d[f].notna().mean()),
+        })
+    return pd.DataFrame(rows).set_index("feature")
 
 
 def verdict(s: dict) -> str:
@@ -335,9 +433,10 @@ def forecast_latest(panel: Panel, bt: Backtest) -> pd.DataFrame:
     d = panel.data
     k_last = int(d["k"].max())
     train = d[(d["k"] <= k_last - H_STEPS) & d["fwd"].notna()]
-    model = fit(train)
+    features = bt.features or panel.features
+    model = fit(train, features)
     now = d[d["k"] == k_last].droplevel("date").copy()
-    now["score"] = model.predict(now[FEATURES])
+    now["score"] = model.predict(now)
     now["vs_market"] = now["score"] * now["spread"]
     mu = now["drift"] + now["vs_market"]
     lo, hi = _band(bt.errors)
@@ -354,7 +453,7 @@ def forecast_latest(panel: Panel, bt: Backtest) -> pd.DataFrame:
     out["rank"] = out["score"].rank(ascending=False).astype(int)
 
     # plain-words reasons, from the linear half of the model
-    contrib = now[FEATURES].fillna(0.0) * model.ridge.coef_
+    contrib = now[features].fillna(0.0) * model.ridge.coef_
     reasons = []
     for t, row in contrib.iterrows():
         sign = 1 if out.at[t, "score"] >= 0 else -1

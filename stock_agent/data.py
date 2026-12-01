@@ -8,14 +8,26 @@ from __future__ import annotations
 
 import datetime as dt
 import io
+import json
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import requests
 
 log = logging.getLogger(__name__)
+
+
+@dataclass
+class Prices:
+    close: pd.DataFrame        # adjusted for splits and dividends (for returns)
+    close_split: pd.DataFrame  # adjusted for splits only (for market value)
+    volume: pd.DataFrame
+    splits: pd.DataFrame       # split ratio on split days, 0 on other days
 
 MARKET_TICKERS = ["SPY", "^VIX"]
 FRED_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={series}"
@@ -26,12 +38,12 @@ FRED_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={series}"
 # --------------------------------------------------------------------------
 def download_prices(
     tickers: list[str], years: float = 10, chunk: int = 50, pause: float = 1.0
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Daily adjusted close and volume for each ticker. Returns (close, volume)."""
+) -> Prices:
+    """Daily prices, volume and stock splits for each ticker."""
     import yfinance as yf
 
     start = (dt.date.today() - dt.timedelta(days=int(years * 365.25) + 5)).isoformat()
-    closes, volumes = [], []
+    parts: dict[str, list] = {"adj": [], "close": [], "volume": [], "splits": []}
     tickers = list(dict.fromkeys(tickers))
     for i in range(0, len(tickers), chunk):
         part = tickers[i : i + chunk]
@@ -41,7 +53,8 @@ def download_prices(
                 df = yf.download(
                     part,
                     start=start,
-                    auto_adjust=True,
+                    auto_adjust=False,
+                    actions=True,
                     progress=False,
                     threads=True,
                     group_by="column",
@@ -56,19 +69,29 @@ def download_prices(
             continue
         if not isinstance(df.columns, pd.MultiIndex):  # single ticker, old layout
             df = pd.concat({part[0]: df}, axis=1).swaplevel(axis=1)
-        closes.append(df["Close"])
-        volumes.append(df["Volume"])
+        top = set(df.columns.get_level_values(0))
+        parts["close"].append(df["Close"])
+        parts["adj"].append(df["Adj Close"] if "Adj Close" in top else df["Close"])
+        parts["volume"].append(df["Volume"])
+        if "Stock Splits" in top:
+            parts["splits"].append(df["Stock Splits"])
         log.info("prices: %d / %d tickers", min(i + chunk, len(tickers)), len(tickers))
         time.sleep(pause)
 
-    if not closes:
+    if not parts["adj"]:
         raise RuntimeError(
             "Yahoo Finance returned no price data. It may be blocking or "
             "rate-limiting this machine. Try again later."
         )
-    close = _tidy(pd.concat(closes, axis=1))
-    volume = _tidy(pd.concat(volumes, axis=1)).reindex_like(close)
-    return close, volume
+    close = _tidy(pd.concat(parts["adj"], axis=1))
+    close_split = _tidy(pd.concat(parts["close"], axis=1)).reindex_like(close)
+    volume = _tidy(pd.concat(parts["volume"], axis=1)).reindex_like(close)
+    if parts["splits"]:
+        splits = _tidy(pd.concat(parts["splits"], axis=1)).reindex_like(close).fillna(0.0)
+    else:
+        log.warning("Yahoo gave no stock split data; market values may be off for split stocks")
+        splits = pd.DataFrame(0.0, index=close.index, columns=close.columns)
+    return Prices(close, close_split, volume, splits)
 
 
 def _tidy(df: pd.DataFrame) -> pd.DataFrame:
@@ -156,6 +179,99 @@ def enrich(tickers: list[str], pause: float = 0.4) -> dict[str, dict]:
             log.debug("news failed for %s: %s", t, exc)
         out[t] = row
         time.sleep(pause)
+    return out
+
+
+# --------------------------------------------------------------------------
+# Earnings history: analyst EPS estimate vs actual (Yahoo Finance)
+# --------------------------------------------------------------------------
+def _clean_num(s) -> pd.Series:
+    s = pd.Series(s)
+    if s.dtype == object:
+        s = s.astype(str).str.replace("%", "", regex=False).str.replace("+", "", regex=False)
+    return pd.to_numeric(s, errors="coerce")
+
+
+def _fetch_earnings(ticker: str) -> pd.DataFrame | None:
+    import yfinance as yf
+
+    df = yf.Ticker(ticker).get_earnings_dates(limit=100)
+    if df is None or df.empty:
+        return None
+    df = df.reset_index()
+    when = pd.to_datetime(df.iloc[:, 0], utc=True).dt.tz_convert("America/New_York").dt.tz_localize(None)
+    return pd.DataFrame({
+        "date": when,
+        "estimate": _clean_num(df.get("EPS Estimate")).to_numpy(),
+        "reported": _clean_num(df.get("Reported EPS")).to_numpy(),
+        "surprise": _clean_num(df.get("Surprise(%)")).to_numpy(),
+    }).dropna(subset=["date"]).sort_values("date").reset_index(drop=True)
+
+
+def yahoo_earnings(tickers: list[str], cache_dir: str | Path, max_age_days: float = 3,
+                   workers: int = 3) -> dict[str, pd.DataFrame]:
+    """Past and upcoming earnings for each ticker, with EPS estimate and actual.
+
+    Cached. A ticker is fetched again when its cache is old, or when an
+    expected earnings date has passed (so new results show up quickly).
+    """
+    folder = Path(cache_dir) / "yahoo_earnings"
+    folder.mkdir(parents=True, exist_ok=True)
+    index_path = folder / "index.json"
+    try:
+        index = json.loads(index_path.read_text())
+    except Exception:
+        index = {}
+    now = pd.Timestamp.now(tz="UTC")
+    today = now.tz_convert("America/New_York").tz_localize(None).normalize()
+    out, todo = {}, []
+    for t in tickers:
+        path = folder / f"{t}.csv"
+        cached = None
+        if path.exists():
+            cached = pd.read_csv(path, parse_dates=["date"])
+            out[t] = cached
+        stamp = index.get(t)
+        old = not stamp or now - pd.Timestamp(stamp) > pd.Timedelta(days=max_age_days)
+        missed = cached is not None and (
+            (cached["reported"].isna()) & (cached["date"] < today)
+            & (cached["date"] > today - pd.Timedelta(days=30))).any()
+        if old or missed:
+            todo.append(t)
+
+    tried = failed = 0
+    stop = False
+
+    def one(t):
+        if stop:
+            return t, None, True
+        try:
+            time.sleep(0.3)
+            return t, _fetch_earnings(t), False
+        except Exception as exc:
+            log.debug("Yahoo earnings %s: %s", t, exc)
+            return t, None, False
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for fut in as_completed([pool.submit(one, t) for t in todo]):
+            t, df, skipped = fut.result()
+            if skipped:
+                continue
+            tried += 1
+            if df is None or df.empty:
+                failed += 1
+            else:
+                df.to_csv(folder / f"{t}.csv", index=False)
+                out[t] = df
+                index[t] = now.isoformat()
+            if tried >= 20 and failed / tried > 0.9 and not stop:
+                stop = True
+                log.warning("Yahoo earnings history is not answering; skipping the rest")
+            if tried % 100 == 0:
+                log.info("Yahoo earnings: %d / %d fetched", tried, len(todo))
+    index_path.write_text(json.dumps(index))
+    log.info("Yahoo earnings: %d tickers have data (%d fetched now, %d failed)",
+             len(out), tried - failed, failed)
     return out
 
 

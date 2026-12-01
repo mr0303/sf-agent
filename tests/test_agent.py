@@ -116,16 +116,18 @@ def test_news_parser_handles_both_yahoo_layouts():
 
 
 def test_real_data_path_with_a_fake_yahoo(tmp_path, monkeypatch):
-    """Run the non-demo path, with Yahoo and FRED replaced by fakes."""
+    """Run the non-demo path, with Yahoo, SEC and FRED replaced by fakes."""
     import yfinance as yf
+    from stock_agent import fundamentals, sec
 
     close, volume, uni = data.demo_prices(n_tickers=50, years=7, seed=5)
     close["^VIX"], volume["^VIX"] = 18.0, 0.0
+    splits = pd.DataFrame(0.0, index=close.index, columns=close.columns)
 
     def fake_download(tickers, **kw):
         have = [t for t in tickers if t in close.columns]   # "MISSING" gets no data
-        return pd.concat({"Close": close[have], "Volume": volume[have]}, axis=1,
-                         names=["Price", "Ticker"])
+        return pd.concat({"Adj Close": close[have], "Close": close[have], "Volume": volume[have],
+                          "Stock Splits": splits[have]}, axis=1, names=["Price", "Ticker"])
 
     class FakeTicker:
         def __init__(self, t):
@@ -136,18 +138,28 @@ def test_real_data_path_with_a_fake_yahoo(tmp_path, monkeypatch):
                                       "canonicalUrl": {"url": "https://example.com/n"},
                                       "pubDate": "2026-11-30T00:00:00Z"}}]
 
+    stocks = [c for c in close.columns if c.startswith("DEMO")]
+    sec_data, yahoo, cik_of = fundamentals.demo_sources(close[stocks], stocks)
     monkeypatch.setattr(yf, "download", fake_download)
     monkeypatch.setattr(yf, "Ticker", FakeTicker)
     monkeypatch.setattr(data.time, "sleep", lambda s: None)
     monkeypatch.setattr(data, "fred_latest", lambda s: (4.2 if s == "DGS10" else 3.9, "2026-11-30"))
-    listed = pd.concat([uni, pd.DataFrame([{"ticker": "MISSING", "name": "Gone Inc", "sector": "Tech"}])])
+    monkeypatch.setattr(sec, "load_all", lambda ciks, *a, **k: {c: sec_data[c] for c in ciks})
+    monkeypatch.setattr(data, "yahoo_earnings", lambda tickers, *a, **k: yahoo)
+    listed = uni.assign(cik=[cik_of[t] for t in uni["ticker"]])
+    listed = pd.concat([listed, pd.DataFrame([{"ticker": "MISSING", "name": "Gone Inc",
+                                               "sector": "Tech", "cik": 1}])])
     monkeypatch.setattr(universe, "load_sp500", lambda: (listed.reset_index(drop=True), "test list"))
 
-    res = pipeline.run(out_dir=tmp_path, years=7, top_n=5)
+    res = pipeline.run(out_dir=tmp_path, years=7, top_n=5, cache_dir=tmp_path / "cache")
     text = res["paths"]["report"].read_text()
     assert "MISSING" not in res["preds"].index and len(res["preds"]) == 50
     assert "DEMO RUN" not in text
     assert "$123.00" in text and "earnings" in text and "A / headline" in text
     assert "10-year US Treasury yield" in text and "Fear gauge" in text
+    assert "Prices only vs prices + fundamentals" in text and "Which inputs mattered" in text
+    assert "Fundamentals (SEC filings):" in text and "SEC EDGAR" in text
     saved = pd.read_csv(res["paths"]["csv"], index_col="ticker")
     assert saved.loc[res["preds"].index[0], "rating"] == "buy"
+    assert {"pe", "rev_growth", "eps_surprise", "last_earnings"} <= set(saved.columns)
+    assert "Fundamentals:" in pipeline.show([res["preds"].index[0]], tmp_path)
