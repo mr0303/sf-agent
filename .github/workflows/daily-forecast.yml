@@ -1,0 +1,46 @@
+name: Daily stock forecast
+
+# Runs Monday to Friday at 22:37 UTC. That is after the US market close
+# all year round, and 06:37 the next morning in Singapore.
+on:
+  schedule:
+    - cron: "37 22 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      extra:
+        description: "Extra tickers to add (comma separated, e.g. PLTR,ARM)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-forecast
+  cancel-in-progress: false
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Run the agent
+        env:
+          EXTRA: ${{ github.event.inputs.extra }}
+        run: python -m stock_agent run --extra "$EXTRA"
+      - name: Show the report on the run page
+        run: cat reports/latest.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Save the report in the repo
+        run: |
+          git config user.name "stock-agent"
+          git config user.email "stock-agent@users.noreply.github.com"
+          git add reports
+          git diff --cached --quiet || git commit -m "Daily forecast $(date -u +%F)"
+          git push
