@@ -27,7 +27,12 @@ jobs:
         run: python -m stock_agent run --limit 60 --years 7 --top 5 --out live_check
       - name: Show the live check report
         if: always()
-        run: test -f live_check/latest.md && cat live_check/latest.md >> "$GITHUB_STEP_SUMMARY" || echo "No report was produced" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          if [ -f live_check/latest.md ]; then
+            cat live_check/latest.md | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No report was produced" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:
