@@ -80,7 +80,11 @@ class Client:
     def __init__(self, user_agent: str | None = None, per_second: float = 8.0):
         self.session = requests.Session()
         self.session.mount("https://", HTTPAdapter(pool_connections=4, pool_maxsize=8))
-        ua = user_agent or os.environ.get("SEC_USER_AGENT", "").strip() or DEFAULT_UA
+        ua = user_agent or os.environ.get("SEC_USER_AGENT", "").strip()
+        if not ua:
+            log.warning("SEC_USER_AGENT is not set. SEC usually refuses requests without a real "
+                        "name and email, e.g. 'Jane Tan jane@example.com'. Company filings may be missing.")
+            ua = DEFAULT_UA
         self.session.headers.update({"User-Agent": ua, "Accept-Encoding": "gzip, deflate"})
         self.gap = 1.0 / per_second
         self.lock = threading.Lock()

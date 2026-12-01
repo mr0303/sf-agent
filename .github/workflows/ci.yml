@@ -32,9 +32,11 @@ jobs:
               "https://data.sec.gov/submissions/CIK0000320193.json")
             echo "User-Agent [$1] -> HTTP $code: $(head -c 200 /tmp/sec.txt | tr -s '[:space:]' ' ')"
           }
-          check "${SEC_USER_AGENT:-stock-agent research script mr0303@users.noreply.github.com}"
-          check "Stock Agent Research admin@stockagent-research.org"
-          check "python-requests/2.32"
+          if [ -z "$SEC_USER_AGENT" ]; then
+            echo "::warning::SEC_USER_AGENT secret is not set. SEC will refuse requests; company filings will be missing."
+          else
+            check "$SEC_USER_AGENT"
+          fi
       - name: Restore downloaded filings (cache)
         uses: actions/cache@v6
         with:
