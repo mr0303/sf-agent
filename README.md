@@ -73,5 +73,5 @@ stock_agent/
 tests/          tests on made-up data
 .github/workflows/
   daily-forecast.yml   the weekday schedule
-  ci.yml               tests plus a small live Yahoo check on pull requests
+  ci.yml               tests plus a full live Yahoo run on pull requests
 ```
