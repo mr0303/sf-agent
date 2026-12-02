@@ -12,11 +12,13 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from .model import HORIZON
+from .model import HORIZON, HORIZONS
 
 # window choices shown in the app: label -> trading days
-WINDOWS = {"1 week": 5, "2 weeks": 10, "3 weeks": 15, "1 month": HORIZON}
+WINDOWS = {"1 week": 5, "2 weeks": 10, "3 weeks": 15, "1 month": 21, "2 months": 42, "3 months": 63}
+SHORT = {"1 week": "1W", "2 weeks": "2W", "3 weeks": "3W", "1 month": "1M", "2 months": "2M", "3 months": "3M"}
 DEFAULT_WINDOW = "1 month"
+MAX_DAYS = max(WINDOWS.values())
 
 # common names that are not the start of the company's official name
 ALIASES = {
@@ -95,7 +97,9 @@ def name_index(names: pd.Series) -> dict[str, str]:
 
 def parse_window(text: str) -> str | None:
     t = text.lower()
-    m = (re.search(r"\b(\d+)\s*-?\s*(trading\s+)?(days?|d|weeks?|wks?|w|months?|mo|mth)\b", t)
+    if re.search(r"\b(next|this|a|one)\s+quarter\b|\bquarterly\b", t):
+        return "3 months"
+    m = (re.search(r"\b(\d+)\s*-?\s*(trading\s+)?(days?|d|weeks?|wks?|w|months?|mos?|mths?)\b", t)
          or re.search(r"\b(a|an|one|two|three|four|five|six|seven|eight|nine|ten|next|couple of|few)"
                       r"[\s-]+(trading\s+)?(days?|weeks?|months?)\b", t))
     if not m:
@@ -103,6 +107,8 @@ def parse_window(text: str) -> str | None:
             return "1 week"
         if re.search(r"\b(this|next)\s+month\b|\bmonthly\b", t):
             return "1 month"
+        if re.search(r"\b(next|this|a|one)\s+quarter\b|\bquarterly\b|\b3\s*-?\s*months?\b", t):
+            return "3 months"
         return None
     raw, trading, unit = m.group(1), m.group(2), m.group(3)
     n = int(raw) if raw.isdigit() else NUM_WORDS.get(raw, 1)
@@ -112,7 +118,7 @@ def parse_window(text: str) -> str | None:
         days = 5 * n
     else:
         days = n if trading else n * 5 / 7
-    days = min(max(days, 5), HORIZON)
+    days = min(max(days, 5), MAX_DAYS)
     return min(WINDOWS, key=lambda k: abs(WINDOWS[k] - days))
 
 
@@ -170,31 +176,69 @@ class Path:
     high: np.ndarray
     p_up: float
     exp_return: float
+    from_model: bool = False        # True when this length has its own model forecast
+    horizons: list | None = None    # model horizons (trading days) available for this stock
+
+
+def _anchors(row: pd.Series) -> list[tuple[int, float, float, float, float]]:
+    """(trading days, middle, low offset, high offset, chance up) for each model horizon,
+    in log terms relative to today's price. Horizons missing from the row are skipped."""
+    p0 = float(row["price"])
+    out = []
+    for sfx, h in HORIZONS.items():
+        cols = [f"exp_price{sfx}", f"low{sfx}", f"high{sfx}"]
+        if not all(c in row.index and pd.notna(row[c]) and float(row[c]) > 0 for c in cols):
+            continue
+        mu = math.log(float(row[cols[0]]) / p0)
+        out.append((h, mu, math.log(float(row[cols[1]]) / p0) - mu,
+                    math.log(float(row[cols[2]]) / p0) - mu,
+                    float(row[f"p_up{sfx}"]) if pd.notna(row.get(f"p_up{sfx}")) else float("nan")))
+    return out
 
 
 def forecast_path(row: pd.Series, as_of: pd.Timestamp, days: int) -> Path:
-    """Spread the 1-month forecast over 1..days trading days.
+    """Day-by-day path from the model forecasts for 1, 2 and 3 months.
 
-    Middle guess grows in step with time; the range widens with the square
-    root of time (how random price moves add up). For less than a month
-    this is an approximation of the 1-month model.
+    Up to 1 month: the middle guess grows in step with time and the range
+    widens with the square root of time (how random moves add up).
+    Between 1, 2 and 3 months: straight lines between the model forecasts.
+    If a longer forecast is missing, the last one is stretched the same way.
     """
     p0 = float(row["price"])
-    mu = math.log(float(row["exp_price"]) / p0)
-    lo = math.log(float(row["low"]) / p0) - mu
-    hi = math.log(float(row["high"]) / p0) - mu
-    h = np.arange(0, days + 1, dtype=float)
-    f = h / HORIZON
-    mid = p0 * np.exp(mu * f)
-    low = p0 * np.exp(mu * f + lo * np.sqrt(f))
-    high = p0 * np.exp(mu * f + hi * np.sqrt(f))
+    anchors = _anchors(row)
+    h1, mu1, lo1, hi1, _ = anchors[0]
+    hs = np.arange(0, days + 1, dtype=float)
+    mu = np.empty_like(hs)
+    lo = np.empty_like(hs)
+    hi = np.empty_like(hs)
+    for i, h in enumerate(hs):
+        if h <= h1:
+            f = h / h1
+            mu[i], lo[i], hi[i] = mu1 * f, lo1 * math.sqrt(f), hi1 * math.sqrt(f)
+            continue
+        prev = max((a for a in anchors if a[0] <= h), key=lambda a: a[0])
+        nxt = [a for a in anchors if a[0] >= h]
+        if nxt:
+            b = min(nxt, key=lambda a: a[0])
+            w = 0.0 if b[0] == prev[0] else (h - prev[0]) / (b[0] - prev[0])
+            mu[i] = prev[1] + w * (b[1] - prev[1])
+            lo[i] = prev[2] + w * (b[2] - prev[2])
+            hi[i] = prev[3] + w * (b[3] - prev[3])
+        else:  # beyond the longest forecast we have
+            f = h / prev[0]
+            mu[i], lo[i], hi[i] = prev[1] * f, prev[2] * math.sqrt(f), prev[3] * math.sqrt(f)
+    mid = p0 * np.exp(mu)
+    low = p0 * np.exp(mu + lo)
+    high = p0 * np.exp(mu + hi)
     dates = pd.bdate_range(pd.Timestamp(as_of), periods=days + 1)
-    if days >= HORIZON and pd.notna(row.get("p_up")):
-        p_up = float(row["p_up"])
+    exact = [a for a in anchors if a[0] == days and not math.isnan(a[4])]
+    if exact:
+        p_up = exact[0][4]
     else:
-        sigma = (hi - lo) / (2 * 1.2816) * math.sqrt(days / HORIZON)
-        p_up = _norm_cdf(mu * days / HORIZON / sigma) if sigma > 0 else 0.5
-    return Path(dates, mid, low, high, p_up, float(mid[-1] / p0 - 1))
+        sigma = (hi[-1] - lo[-1]) / (2 * 1.2816)
+        p_up = _norm_cdf(mu[-1] / sigma) if sigma > 0 else 0.5
+    return Path(dates, mid, low, high, p_up, float(mid[-1] / p0 - 1),
+                from_model=bool(exact), horizons=[a[0] for a in anchors])
 
 
 def volatility_path(history: pd.Series, days: int) -> Path:

@@ -12,11 +12,15 @@ from . import data, fundamentals, model, report, sec, universe
 log = logging.getLogger(__name__)
 
 
-def live_scorecard(out_dir: Path, close: pd.DataFrame, top_n: int = 20, max_files: int = 60) -> dict | None:
-    """Compare old saved forecasts with what really happened since."""
+def live_scorecard(out_dir: Path, close: pd.DataFrame, top_n: int = 20, max_files: int = 60,
+                   suffix: str = "") -> dict | None:
+    """Compare old saved forecasts with what really happened since.
+    suffix: "" for 1 month, "_2m" / "_3m" for the longer forecasts."""
+    horizon = model.HORIZONS[suffix]
+    cols = {"low": f"low{suffix}", "high": f"high{suffix}", "p_up": f"p_up{suffix}", "score": f"score{suffix}"}
     files = sorted((Path(out_dir) / "history").glob("*.csv"))
     rows = []
-    for f in files[-(max_files + model.HORIZON + 10):]:
+    for f in files[-(max_files + horizon + 10):]:
         try:
             day = pd.Timestamp(f.stem)
         except ValueError:
@@ -24,10 +28,13 @@ def live_scorecard(out_dir: Path, close: pd.DataFrame, top_n: int = 20, max_file
         if day not in close.index:
             continue
         pos = close.index.get_loc(day)
-        if pos + model.HORIZON >= len(close):
-            continue  # not a month old yet
+        if pos + horizon >= len(close):
+            continue  # not old enough yet
         old = pd.read_csv(f, index_col="ticker")
-        real = (close.iloc[pos + model.HORIZON] / close.iloc[pos] - 1).reindex(old.index)
+        if not set(cols.values()) <= set(old.columns):
+            continue  # made before this forecast existed
+        old = old[["price"] + list(cols.values())].rename(columns={v: k for k, v in cols.items()})
+        real = (close.iloc[pos + horizon] / close.iloc[pos] - 1).reindex(old.index)
         ok = real.notna() & old["price"].gt(0)
         old, real = old[ok], real[ok]
         if len(old) < 30:
@@ -50,7 +57,23 @@ def live_scorecard(out_dir: Path, close: pd.DataFrame, top_n: int = 20, max_file
         "snapshots": len(df), "first": df["day"].iloc[0], "last": df["day"].iloc[-1],
         "ic": df["ic"].mean(), "top_vs_all": df["top_vs_all"].mean(),
         "range_hit": df["range_hit"].mean(), "up_hit": df["up_hit"].mean(), "top_n": top_n,
+        "horizon": model.HORIZON_NAME[suffix],
     }
+
+
+def drop_unfinished_day(prices: data.Prices, demo: bool = False,
+                        now: pd.Timestamp | None = None) -> data.Prices:
+    """If the US market is still open today, drop today's partial prices."""
+    if demo:
+        return prices
+    now = now or pd.Timestamp.now(tz="America/New_York")
+    today = now.tz_localize(None).normalize()
+    if prices.close.index[-1] == today and (now.hour, now.minute) < (16, 20):
+        log.info("US market still open: using prices up to the last full trading day")
+        keep = prices.close.index < today
+        return data.Prices(prices.close[keep], prices.close_split[keep],
+                           prices.volume[keep], prices.splits[keep])
+    return prices
 
 
 def market_backdrop(market: pd.DataFrame, demo: bool) -> list[list[str]]:
@@ -110,6 +133,7 @@ def run(
             )
 
     uni = uni.set_index("ticker")
+    prices = drop_unfinished_day(prices, demo)
     close_all = prices.close
     stock_cols = [c for c in close_all.columns if c in uni.index]
     mkt_cols = [c for c in data.MARKET_TICKERS if c in close_all.columns]
@@ -150,20 +174,33 @@ def run(
         log.info("fundamentals: filings for %d of %d stocks, analyst surprises for %d",
                  fund.coverage["sec_companies"], len(stock_cols), fund.coverage["yahoo_surprise"])
 
-    panel = model.build_panel(
-        close, volume, uni["sector"], spy,
-        extra=fund.features if fund else None, sector_neutral=fundamentals.SECTOR_NEUTRAL,
-    )
-    log.info("testing the model on history (%d inputs) ...", len(panel.features))
-    bt = model.walk_forward(panel, top_n=top_n)
-    log.info("back-test: rank correlation %.3f over %d months",
-             bt.summary["ic_mean"], bt.summary["months"])
-    bt_price = None
-    if len(panel.features) > len(model.PRICE_FEATURES):
-        bt_price = model.walk_forward(panel, top_n=top_n, features=model.PRICE_FEATURES)
-        log.info("back-test, prices only: rank correlation %.3f", bt_price.summary["ic_mean"])
-    signals = model.signal_table(panel, bt)
-    preds = model.forecast_latest(panel, bt)
+    # one model per horizon: 1, 2 and 3 months ahead
+    results = {}
+    for suffix, horizon in model.HORIZONS.items():
+        panel = model.build_panel(
+            close, volume, uni["sector"], spy,
+            extra=fund.features if fund else None, sector_neutral=fundamentals.SECTOR_NEUTRAL,
+            horizon=horizon,
+        )
+        name = model.HORIZON_NAME[suffix]
+        log.info("%s: testing the model on history (%d inputs) ...", name, len(panel.features))
+        bt_h = model.walk_forward(panel, top_n=top_n)
+        log.info("%s back-test: rank correlation %.3f over %d periods",
+                 name, bt_h.summary["ic_mean"], bt_h.summary["months"])
+        bt_price_h = None
+        if len(panel.features) > len(model.PRICE_FEATURES):
+            bt_price_h = model.walk_forward(panel, top_n=top_n, features=model.PRICE_FEATURES)
+            log.info("%s back-test, prices only: rank correlation %.3f", name, bt_price_h.summary["ic_mean"])
+        results[suffix] = {
+            "bt": bt_h, "bt_price": bt_price_h, "signals": model.signal_table(panel, bt_h),
+            "preds": model.forecast_latest(panel, bt_h),
+        }
+    bt, bt_price, signals = results[""]["bt"], results[""]["bt_price"], results[""]["signals"]
+    preds = results[""]["preds"]
+    for suffix in ("_2m", "_3m"):
+        longer = results[suffix]["preds"][
+            ["exp_price", "low", "high", "exp_return", "vs_market", "p_up", "score", "rank", "why"]]
+        preds = preds.join(longer.add_suffix(suffix))
     preds.insert(0, "name", uni["name"].reindex(preds.index))
     preds.insert(1, "sector", uni["sector"].reindex(preds.index))
     if fund is not None:
@@ -174,14 +211,17 @@ def run(
     picks += [t for t in extra_tickers if t in preds.index and t not in picks]
     extra = data.enrich(picks) if (enrich and not demo) else {}
 
-    scorecard = live_scorecard(out_dir, close, top_n=top_n)
+    scorecards = [sc for sc in (live_scorecard(out_dir, close, top_n=top_n, suffix=sfx)
+                                for sfx in model.HORIZONS) if sc]
     meta = {"as_of": as_of, "universe_label": label, "universe_source": source, "demo": demo,
             "coverage": fund.coverage if fund else None}
     md = report.build_markdown(preds, bt, extra, market_backdrop(market, demo),
-                               scorecard, meta, top_n=top_n, bt_price=bt_price, signals=signals)
+                               scorecards, meta, top_n=top_n, bt_price=bt_price, signals=signals,
+                               horizons=results)
     paths = report.write_outputs(out_dir, md, preds, extra, as_of)
     log.info("report written to %s", paths["report"])
     return {"preds": preds, "backtest": bt, "backtest_price": bt_price, "signals": signals,
+            "horizons": results,
             "paths": paths, "as_of": as_of, "extra": extra, "fundamentals": fund}
 
 
@@ -207,6 +247,15 @@ def show(tickers: list[str], out_dir: str | Path = "reports") -> str:
             f"  Likely range (8/10):  {report.money(r['low'])} to {report.money(r['high'])}",
             f"  Chance up:            {report.pct(r['p_up'], 0, sign=False)}",
             f"  Vs average stock:     {report.pct(r['vs_market'])}",
+        ]
+        for sfx in ("_2m", "_3m"):
+            if f"exp_price{sfx}" in df.columns and pd.notna(r.get(f"exp_price{sfx}")):
+                lines.append(
+                    f"  Expected in {model.HORIZON_NAME[sfx]}:{' ' * (9 - len(model.HORIZON_NAME[sfx]))}"
+                    f"{report.money(r[f'exp_price{sfx}'])} ({report.pct(r[f'exp_return{sfx}'])}), "
+                    f"range {report.money(r[f'low{sfx}'])} to {report.money(r[f'high{sfx}'])}, "
+                    f"chance up {report.pct(r[f'p_up{sfx}'], 0, sign=False)}")
+        lines += [
             f"  Why:                  {r['why']}",
         ]
         if "pe" in df.columns:

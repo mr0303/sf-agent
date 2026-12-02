@@ -23,6 +23,9 @@ KNOWN = pd.DataFrame(
     ("eli lilly 1 mo", ["LLY"], "1 month"),
     ("Best stock to buy now?", [], None),
     ("how is the market this week", ["SPY"], "1 week"),
+    ("AAPL next quarter", ["AAPL"], "3 months"),
+    ("nvda over 2 months", ["NVDA"], "2 months"),
+    ("msft 90 days", ["MSFT"], "3 months"),
 ])
 def test_parse_question(text, tickers, window):
     q = al.parse_question(text, KNOWN)
@@ -47,6 +50,21 @@ def test_forecast_path_matches_the_1_month_forecast():
     assert 0.5 < short.p_up < 0.6
 
 
+def test_forecast_path_goes_through_the_2_and_3_month_forecasts():
+    row = pd.Series({"price": 100.0, "exp_price": 102.0, "low": 92.0, "high": 112.0, "p_up": 0.6,
+                     "exp_price_2m": 104.0, "low_2m": 88.0, "high_2m": 118.0, "p_up_2m": 0.62,
+                     "exp_price_3m": 106.0, "low_3m": 85.0, "high_3m": 125.0, "p_up_3m": 0.65})
+    p = al.forecast_path(row, pd.Timestamp("2026-12-01"), 63)
+    assert p.mid[21] == pytest.approx(102) and p.mid[42] == pytest.approx(104) and p.mid[63] == pytest.approx(106)
+    assert p.low[42] == pytest.approx(88) and p.high[63] == pytest.approx(125)
+    assert p.p_up == 0.65 and p.from_model
+    mid = al.forecast_path(row, pd.Timestamp("2026-12-01"), 30)
+    assert 102 < mid.mid[-1] < 104 and not mid.from_model
+    one = al.forecast_path(row.drop([c for c in row.index if c.endswith(("_2m", "_3m"))]),
+                           pd.Timestamp("2026-12-01"), 63)
+    assert one.mid[21] == pytest.approx(102) and not one.from_model   # stretched from 1 month
+
+
 def test_app_runs_and_answers(tmp_path, monkeypatch):
     from streamlit.testing.v1 import AppTest
     from stock_agent import pipeline
@@ -64,5 +82,8 @@ def test_app_runs_and_answers(tmp_path, monkeypatch):
     assert "Expected in 2 weeks" in labels and "Past 2 weeks" in labels
     at.segmented_control(key="win_0").set_value("1 week").run()
     assert "Expected in 1 week" in [m.label for m in at.metric]
+    at.segmented_control(key="win_0").set_value("3 months").run()
+    assert not at.exception
+    assert "Expected in 3 months" in [m.label for m in at.metric]
     at.chat_input[0].set_value("ZZZZ").run()
     assert any("ZZZZ" in w.value for w in at.warning)
