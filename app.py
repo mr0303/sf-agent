@@ -17,8 +17,30 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from stock_agent import app_logic as al
-from stock_agent.report import DISCLAIMER, earnings_line, fund_line, money, pct
+import importlib
+
+import stock_agent.app_logic
+import stock_agent.data
+import stock_agent.model
+import stock_agent.report
+
+
+def _reload_if_changed() -> None:
+    """Streamlit keeps imported modules in memory when the code is updated.
+    If any of our files changed, reload them all (in order), so new and old
+    code are never mixed."""
+    mods = [stock_agent.model, stock_agent.data, stock_agent.report, stock_agent.app_logic]
+    stamps = [Path(m.__file__).stat().st_mtime for m in mods]
+    if any(getattr(m, "_file_mtime", None) != t for m, t in zip(mods, stamps)):
+        for m, t in zip(mods, stamps):
+            importlib.reload(m)
+            m._file_mtime = t
+
+
+_reload_if_changed()
+
+from stock_agent import app_logic as al  # noqa: E402
+from stock_agent.report import DISCLAIMER, earnings_line, fund_line, money, pct  # noqa: E402
 
 ROOT = Path(__file__).parent
 REPORTS = Path(os.environ.get("STOCK_APP_REPORTS", ROOT / "reports"))
