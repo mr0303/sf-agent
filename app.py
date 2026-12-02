@@ -45,8 +45,10 @@ def load_trust(path: str, mtime: float) -> str:
     if "## How much to trust this" not in text:
         return ""
     part = text.split("## How much to trust this", 1)[1].split("\n## ", 1)[0]
-    text = " ".join(line.strip() for line in part.strip().splitlines() if line.strip())
-    return text.replace(" Details are in the back-test section below.", "")
+    lines = [line.strip() for line in part.strip().splitlines() if line.strip()]
+    lines = [l for l in lines if l.startswith("- ")] or lines  # keep the per-horizon list if there is one
+    text = "\n".join(lines).replace(" Details are in the back-test section below.", "")
+    return text.replace("Better than a coin flip, far from certain.", "").replace("  ", " ")
 
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -55,10 +57,10 @@ def history(ticker: str) -> pd.Series | None:
     if DEMO:
         from stock_agent.data import demo_prices
         close, _, _ = demo_prices()
-        return close[ticker].tail(70) if ticker in close.columns else None
+        return close[ticker].tail(260) if ticker in close.columns else None
     try:
         import yfinance as yf
-        h = yf.Ticker(ticker).history(period="3mo", auto_adjust=True)
+        h = yf.Ticker(ticker).history(period="1y", auto_adjust=True)
     except Exception:
         return None
     if h is None or h.empty or "Close" not in h:
@@ -173,14 +175,21 @@ def answer_stock(t: str, label: str, key: str) -> None:
 
     if row is None:
         return
-    approx = "" if days >= al.WINDOWS["1 month"] else " Shorter periods are scaled from the 1-month forecast, so treat them as rough."
+    if path.from_model:
+        approx = ""
+    elif days < al.WINDOWS["1 month"]:
+        approx = " Periods under a month are scaled from the 1-month forecast, so treat them as rough."
+    else:
+        approx = " This length sits between the model's 1, 2 and 3 month forecasts, so it is filled in between them."
     st.caption(f"8 in 10 times in the back-test, the price ended inside the shaded range "
                f"({money(path.low[-1])} to {money(path.high[-1])}).{approx} "
                f"Forecast made from the close on {as_of:%a %d %b %Y}.")
     with st.expander("Why, and key facts"):
-        lines = [f"- **Rank:** {int(row['rank'])} of {len(forecast)} stocks today "
-                 f"(expected {pct(row['vs_market'])} vs the average stock over 1 month)",
-                 f"- **Why the model thinks so:** {row['why']}"]
+        lines = [f"- **Rank:** {int(row['rank'])} of {len(forecast)} stocks for 1 month"
+                 + (f", {int(row['rank_3m'])} for 3 months" if pd.notna(row.get("rank_3m", np.nan)) else ""),
+                 f"- **Why the model thinks so (1 month):** {row['why']}"]
+        if isinstance(row.get("why_3m"), str) and row.get("why_3m") != row["why"]:
+            lines.append(f"- **Why (3 months):** {row['why_3m']}")
         if "pe" in row.index:
             lines.append(f"- **Fundamentals (SEC filings):** {fund_line(row)}")
             lines.append(f"- **Last earnings:** {earnings_line(row)}")
@@ -191,6 +200,17 @@ def answer_stock(t: str, label: str, key: str) -> None:
             lines.append(f"- **Analyst 12-month target (Yahoo):** {money(row['analyst_target'])}"
                          + (f", rating \"{str(row['rating']).replace('_', ' ')}\"" if isinstance(row.get("rating"), str) else ""))
         st.markdown("\n".join(lines))
+        horizon_rows = []
+        for sfx, name in (("", "1 month"), ("_2m", "2 months"), ("_3m", "3 months")):
+            if pd.notna(row.get(f"exp_price{sfx}", np.nan)):
+                horizon_rows.append({
+                    "Forecast": name, "Expected": money(row[f"exp_price{sfx}"]),
+                    "Change": pct(row[f"exp_return{sfx}"]),
+                    "Likely range": f"{money(row[f'low{sfx}'])} to {money(row[f'high{sfx}'])}",
+                    "Chance up": pct(row[f"p_up{sfx}"], 0, sign=False)})
+        if len(horizon_rows) > 1:
+            st.markdown("**The model's forecasts by length**")
+            st.dataframe(pd.DataFrame(horizon_rows), hide_index=True, width="stretch")
         items = news(t)
         if items:
             st.markdown("**Latest news (Yahoo Finance)**\n" + "\n".join(
@@ -230,9 +250,9 @@ with st.sidebar:
         st.warning("No forecast file found yet. Run `python -m stock_agent run` first, "
                    "or wait for the daily run.")
     default_window = st.segmented_control("Default time", list(al.WINDOWS), default=al.DEFAULT_WINDOW,
-                                          required=True, key="default_window")
+                                          format_func=al.SHORT.get, required=True, key="default_window")
     if trust:
-        st.markdown("**How much to trust it**")
+        st.markdown("**How much to trust it** (back-test)")
         st.caption(trust)
     if len(forecast):
         st.markdown("**Today's top 5**")
@@ -251,9 +271,9 @@ if prompt:
     ask(prompt)
 
 if not st.session_state.msgs:
-    st.write("Type a ticker or company name, and optionally a time (1 week to 1 month). "
+    st.write("Type a ticker or company name, and optionally a time (1 week to 3 months). "
              "You'll get the real price for that past period and the forecast for the same period ahead.")
-    examples = ["How will Nvidia do over the next 2 weeks?", "AAPL next month", "Compare Google and Microsoft, 1 week"]
+    examples = ["How will Nvidia do over the next 2 weeks?", "AAPL next quarter", "Compare Google and Microsoft, 1 month"]
     st.pills("Try one", examples, key="example", on_change=_ask_example)
 
 for m in st.session_state.msgs:
@@ -267,7 +287,7 @@ for m in st.session_state.msgs:
                      "or a company name (like **Nvidia**).")
             continue
         label = st.segmented_control("Time", list(al.WINDOWS), default=m["window"] or default_window,
-                                     required=True, key=f"win_{m['id']}")
+                                     format_func=al.SHORT.get, required=True, key=f"win_{m['id']}")
         for t in stocks:
             answer_stock(t, label, str(m["id"]))
 

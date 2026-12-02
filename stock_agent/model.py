@@ -25,9 +25,12 @@ from sklearn.linear_model import Ridge
 
 log = logging.getLogger(__name__)
 
-HORIZON = 21          # trading days ahead (about one month)
+HORIZON = 21          # trading days ahead (about one month), the main forecast
 STEP = 7              # take one sample every 7 trading days
 H_STEPS = HORIZON // STEP   # horizon measured in samples (3)
+# all forecast horizons: suffix used in column names -> trading days
+HORIZONS = {"": 21, "_2m": 42, "_3m": 63}
+HORIZON_NAME = {"": "1 month", "_2m": "2 months", "_3m": "3 months"}
 MIN_HISTORY = 252     # a stock needs about a year of prices before we score it
 MIN_TRAIN_STEPS = 100  # about 3 years of samples before the first test
 
@@ -145,6 +148,11 @@ class Panel:
     dates: pd.DatetimeIndex   # the sample days
     raw_last: pd.DataFrame    # un-ranked features on the last day
     features: list = field(default_factory=lambda: list(PRICE_FEATURES))
+    horizon: int = HORIZON
+
+    @property
+    def h_steps(self) -> int:
+        return max(1, self.horizon // STEP)
 
 
 def sample_positions(n: int) -> np.ndarray:
@@ -177,12 +185,16 @@ def build_panel(
     extra: dict[str, pd.DataFrame] | None = None,
     sector_neutral: set | frozenset = frozenset(),
     min_coverage: float = 0.2,
+    horizon: int = HORIZON,
 ) -> Panel:
-    """extra: more inputs, already as of each sample date (dates x tickers)."""
+    """extra: more inputs, already as of each sample date (dates x tickers).
+    horizon: how many trading days ahead to forecast (21 = 1 month, 63 = 3 months)."""
     close = close.sort_index()
     volume = volume.reindex_like(close)
     n = len(close)
-    if n < MIN_HISTORY + STEP * (MIN_TRAIN_STEPS + 3 * H_STEPS):
+    h_steps = max(1, horizon // STEP)
+    scale = horizon / HORIZON
+    if n < MIN_HISTORY + STEP * (MIN_TRAIN_STEPS + 3 * h_steps):
         raise ValueError(
             f"need at least ~{(MIN_HISTORY + STEP * (MIN_TRAIN_STEPS + 9)) // 252 + 1} "
             f"years of daily prices, got {n} days"
@@ -195,27 +207,28 @@ def build_panel(
     px = close.iloc[idx]
     valid = feats["mom_12_1"].iloc[idx].notna() & px.notna()
 
-    fwd = (logp.shift(-HORIZON) - logp).iloc[idx].where(valid)   # what happened next
+    fwd = (logp.shift(-horizon) - logp).iloc[idx].where(valid)   # what happened next
     excess = fwd.sub(fwd.mean(axis=1), axis=0)                    # vs average stock
     spread = excess.std(axis=1)                                   # how far apart stocks ended
     y = excess.div(spread, axis=0).clip(-3, 3)                    # learning target
 
     vol60 = feats["vol_60"].iloc[idx].where(valid)
-    sigma = np.sqrt(HORIZON / 252) * (
+    sigma = np.sqrt(horizon / 252) * (
         0.7 * vol60 + 0.3 * np.repeat(vol60.median(axis=1).to_numpy()[:, None], vol60.shape[1], 1)
     )
 
     # market's own average monthly move, using only months already finished
     if market_close is not None and market_close.notna().sum() > MIN_HISTORY:
         m = np.log(market_close.reindex(close.index).ffill())
-        mkt_fwd = (m.shift(-HORIZON) - m).iloc[idx]
+        mkt_fwd = (m.shift(-horizon) - m).iloc[idx]
     else:
         mkt_fwd = fwd.mean(axis=1)
     drift = (
-        mkt_fwd.shift(H_STEPS).expanding(min_periods=12).mean().clip(-0.005, 0.015).fillna(0.006)
+        mkt_fwd.shift(h_steps).expanding(min_periods=12).mean()
+        .clip(-0.005 * scale, 0.015 * scale).fillna(0.006 * scale)
     )
-    spread_est = spread.shift(H_STEPS).rolling(36, min_periods=6).median()
-    spread_est = spread_est.fillna(spread.shift(H_STEPS).expanding().median()).fillna(0.07)
+    spread_est = spread.shift(h_steps).rolling(36, min_periods=6).median()
+    spread_est = spread_est.fillna(spread.shift(h_steps).expanding().median()).fillna(0.07 * np.sqrt(scale))
 
     mi = pd.MultiIndex.from_product([dates, close.columns], names=["date", "ticker"])
     sampled = {k: feats[k].iloc[idx] for k in PRICE_FEATURES}
@@ -247,7 +260,7 @@ def build_panel(
     data["spread"] = np.repeat(spread_est.to_numpy(), ncol)
     data = data[valid.to_numpy().ravel() & data["sigma"].notna().to_numpy()]
 
-    return Panel(data=data, dates=dates, raw_last=raw_last, features=features)
+    return Panel(data=data, dates=dates, raw_last=raw_last, features=features, horizon=horizon)
 
 
 # --------------------------------------------------------------------------
@@ -303,6 +316,7 @@ class Backtest:
     summary: dict = field(default_factory=dict)
     errors: np.ndarray | None = None   # used to size ranges for today's forecast
     features: list = field(default_factory=list)
+    horizon: int = HORIZON
 
 
 def walk_forward(panel: Panel, top_n: int = 20, features: list[str] | None = None) -> Backtest:
@@ -311,8 +325,9 @@ def walk_forward(panel: Panel, top_n: int = 20, features: list[str] | None = Non
     done = d[d["fwd"].notna()]
     k_all = np.sort(done["k"].unique())
     k_last = int(d["k"].max())
-    # test days: every 3rd sample (so test months do not overlap)
-    test_k = np.array([k for k in k_all if (k_last - k) % H_STEPS == 0 and k >= MIN_TRAIN_STEPS])
+    hs = panel.h_steps
+    # test days spaced one horizon apart, so test periods do not overlap
+    test_k = np.array([k for k in k_all if (k_last - k) % hs == 0 and k >= MIN_TRAIN_STEPS])
     if len(test_k) < 6:
         raise ValueError("not enough history to test the model; use more years")
     k_to_year = {k: panel.dates[k].year for k in test_k}
@@ -321,8 +336,8 @@ def walk_forward(panel: Panel, top_n: int = 20, features: list[str] | None = Non
     for year in sorted(set(k_to_year.values())):
         ks = [k for k in test_k if k_to_year[k] == year]
         # train only on samples whose "what happened next" was known by then
-        train = done[done["k"] <= ks[0] - H_STEPS]
-        if train["k"].nunique() < MIN_TRAIN_STEPS - H_STEPS:
+        train = done[done["k"] <= ks[0] - hs]
+        if train["k"].nunique() < MIN_TRAIN_STEPS - hs:
             continue
         model = fit(train, features)
         test = done[done["k"].isin(ks)].copy()
@@ -390,7 +405,8 @@ def walk_forward(panel: Panel, top_n: int = 20, features: list[str] | None = Non
         "top_n": top_n,
     }
     return Backtest(oos=oos, by_date=by_date, by_year=by_year, summary=summary,
-                    errors=oos["err"].dropna().to_numpy(), features=features)
+                    errors=oos["err"].dropna().to_numpy(), features=features,
+                    horizon=panel.horizon)
 
 
 def signal_table(panel: Panel, bt: Backtest) -> pd.DataFrame:
@@ -432,7 +448,7 @@ def verdict(s: dict) -> str:
 def forecast_latest(panel: Panel, bt: Backtest) -> pd.DataFrame:
     d = panel.data
     k_last = int(d["k"].max())
-    train = d[(d["k"] <= k_last - H_STEPS) & d["fwd"].notna()]
+    train = d[(d["k"] <= k_last - panel.h_steps) & d["fwd"].notna()]
     features = bt.features or panel.features
     model = fit(train, features)
     now = d[d["k"] == k_last].droplevel("date").copy()

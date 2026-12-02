@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .model import HORIZON, Backtest, verdict
+from .model import HORIZON, HORIZON_NAME, Backtest, verdict
 
 DISCLAIMER = (
     "This is a statistical estimate from past prices. It is not financial advice "
@@ -225,9 +225,10 @@ def _compare_section(bt: Backtest, bt_price: Backtest | None) -> str:
     ])
 
 
-def _signals_section(signals: pd.DataFrame | None) -> str:
+def _signals_section(signals: pd.DataFrame | None, horizons: dict | None = None) -> str:
     if signals is None or signals.empty:
         return ""
+    long_sig = horizons.get("_3m", {}).get("signals") if horizons else None
     order = {"Price": 0, "Fundamentals": 1, "Earnings": 2}
     sig = signals.assign(o=signals["group"].map(order).fillna(3), a=-signals["t"].abs().fillna(0))
     rows = []
@@ -239,38 +240,80 @@ def _signals_section(signals: pd.DataFrame | None) -> str:
             word = "Higher was worse"
         else:
             word = "No clear link"
-        rows.append([r["group"], r["label"], f"{r['ic']:+.3f}" if pd.notna(r["ic"]) else "n/a",
-                     f"{t:.1f}" if pd.notna(t) else "n/a", word,
-                     pct(r["coverage"], 0, sign=False)])
+        row = [r["group"], r["label"], f"{r['ic']:+.3f}" if pd.notna(r["ic"]) else "n/a",
+               f"{t:.1f}" if pd.notna(t) else "n/a", word]
+        if long_sig is not None:
+            lr = long_sig.loc[f] if f in long_sig.index else None
+            row.append(f"{lr['ic']:+.3f} (t {lr['t']:.1f})" if lr is not None and pd.notna(lr["ic"]) else "n/a")
+        rows.append(row + [pct(r["coverage"], 0, sign=False)])
     return "\n".join([
         "### Which inputs mattered on their own",
         "",
         "Each input tested alone over the same months. A rank correlation near 0 means it told us "
         "nothing about next month. A t-stat beyond ±2 means the link was steady, not luck.",
         "",
-        _table(["Type", "Input", "Rank correlation", "t-stat", "Verdict", "Data coverage"], rows),
+        _table(["Type", "Input", "Rank correlation (1 month)", "t-stat", "Verdict (1 month)"]
+               + (["3 months"] if long_sig is not None else []) + ["Data coverage"], rows),
         "",
     ])
 
 
-def _scorecard_section(sc: dict | None) -> str:
-    if not sc:
+def _scorecard_section(scs: list | dict | None) -> str:
+    if isinstance(scs, dict):
+        scs = [scs]
+    if not scs:
         return ("No live results yet. This fills in once forecasts are at least one "
                 "month old. It compares what this agent said with what really happened.")
+    rows = []
+    for sc in scs:
+        rows.append([sc.get("horizon", "1 month"), f"{sc['snapshots']} ({sc['first']} to {sc['last']})",
+                     f"{sc['ic']:+.3f}", pct(sc["top_vs_all"], 2), pct(sc["range_hit"], 0, sign=False),
+                     pct(sc["up_hit"], 0, sign=False)])
     return "\n".join([
-        f"Based on {sc['snapshots']} past daily reports ({sc['first']} to {sc['last']}) "
-        "that are now at least one month old.",
+        "Past daily reports that are old enough to check, compared with what really happened.",
         "",
-        _table(
-            ["Question", "Live result"],
-            [
-                ["Did higher-ranked stocks do better? (rank correlation)", f"{sc['ic']:+.3f}"],
-                [f"Top {sc['top_n']} picks vs the average stock", pct(sc["top_vs_all"], 2)],
-                ["Actual price landed inside the 'likely range'", pct(sc["range_hit"], 0, sign=False)],
-                ["Stocks given above 55% chance up that did go up", pct(sc["up_hit"], 0, sign=False)],
-            ],
-        ),
+        _table(["Forecast", "Reports checked", "Rank correlation", f"Top {scs[0]['top_n']} vs average",
+                "Inside the likely range", "Said >55% up and went up"], rows),
     ])
+
+
+def _horizon_section(horizons: dict, top_n: int) -> str:
+    """Side by side: how the 1, 2 and 3 month models did in the back-test."""
+    rows = []
+    for sfx, res in horizons.items():
+        s_, p_ = res["bt"].summary, res["bt_price"].summary if res.get("bt_price") else None
+        rows.append([
+            HORIZON_NAME[sfx], str(s_["months"]),
+            f"{s_['ic_mean']:+.3f} (t {s_['ic_t']:.1f})",
+            f"{p_['ic_mean']:+.3f}" if p_ else "n/a",
+            pct(s_["top_vs_all"], 2), pct(s_["top_win_rate"], 0, sign=False),
+            pct(s_["bottom_vs_all"], 2), pct(s_["range_hit"], 0, sign=False),
+        ])
+    return "\n".join([
+        "### 1, 2 and 3 months compared",
+        "",
+        "Each horizon has its own model, trained and tested the same honest way. Test periods do not "
+        "overlap, so a 3-month model has about a third as many test periods as the 1-month one. "
+        "Fewer periods means more room for luck.",
+        "",
+        _table(["Forecast", "Periods tested", "Rank correlation", "Prices only", f"Top {top_n} vs average",
+                f"Top {top_n} beat average", f"Bottom {top_n} vs average", "Inside likely range"], rows),
+        "",
+    ])
+
+
+def _longer_table(df: pd.DataFrame, sfx: str) -> str:
+    rows = []
+    for t, r in df.iterrows():
+        rows.append([
+            int(r[f"rank{sfx}"]), f"**{t}**", str(r["name"])[:28], r["sector"], money(r["price"]),
+            f"{money(r[f'exp_price{sfx}'])} ({pct(r[f'exp_return{sfx}'])})",
+            f"{money(r[f'low{sfx}'])} to {money(r[f'high{sfx}'])}",
+            pct(r[f"p_up{sfx}"], 0, sign=False), pct(r[f"vs_market{sfx}"]), int(r["rank"]),
+        ])
+    name = HORIZON_NAME[sfx]
+    return _table(["Rank", "Ticker", "Company", "Sector", "Price now", f"Expected in {name}",
+                   "Likely range (8 in 10)", "Chance up", "Vs average stock", "1-month rank"], rows)
 
 
 def _coverage_line(cov: dict | None) -> str:
@@ -282,14 +325,15 @@ def _coverage_line(cov: dict | None) -> str:
 
 def build_markdown(
     preds: pd.DataFrame, bt: Backtest, extra: dict, backdrop: list[list[str]],
-    scorecard: dict | None, meta: dict, top_n: int = 20,
+    scorecard, meta: dict, top_n: int = 20,
     bt_price: Backtest | None = None, signals: pd.DataFrame | None = None,
+    horizons: dict | None = None,
 ) -> str:
     as_of = meta["as_of"]
     top, bottom = preds.head(top_n), preds.tail(top_n).iloc[::-1]
     demo = "> ⚠️ **DEMO RUN — the prices and companies below are made up. Not real data.**\n\n" if meta.get("demo") else ""
     parts = [
-        f"# Stock agent — 1-month outlook, {meta['universe_label']}",
+        f"# Stock agent — 1 to 3 month outlook, {meta['universe_label']}",
         "",
         demo + f"**Prices as of {as_of:%a %d %b %Y}** · {len(preds)} stocks scored · "
         f"report made {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M} UTC",
@@ -301,11 +345,16 @@ def build_markdown(
         verdict(bt.summary) + " Details are in the back-test section below.",
         "",
     ]
+    if horizons and len(horizons) > 1:
+        parts[-2:-1] = ["Back-test verdict for each forecast (rank correlation: 0 = no skill, "
+                        "+0.05 = good for this kind of model):", ""] + [
+            f"- **{HORIZON_NAME[sfx]}:** {verdict(res['bt'].summary)} "
+            f"({res['bt'].summary['ic_mean']:+.3f})"
+            for sfx, res in horizons.items()]
     if bt_price is not None:
         parts[-1:-1] = ["",
-            f"Back-test rank correlation: {bt_price.summary['ic_mean']:+.3f} with prices only, "
-            f"{bt.summary['ic_mean']:+.3f} with fundamentals and earnings added "
-            "(0 = no skill, +0.05 = good for this kind of model)."]
+            f"1-month model: {bt_price.summary['ic_mean']:+.3f} with prices only, "
+            f"{bt.summary['ic_mean']:+.3f} with fundamentals and earnings added."]
     if backdrop:
         parts += ["## Market backdrop", "", _table(["Measure", "Latest", "Source"], backdrop), ""]
     parts += [
@@ -320,26 +369,42 @@ def build_markdown(
         "## A closer look at the top 10",
         "",
         _details(top.head(10), extra),
+    ]
+    if horizons and "rank_3m" in preds.columns:
+        top3 = preds.sort_values("rank_3m").head(top_n)
+        parts += [
+            f"## Longer view: top {len(top3)} for the next 3 months",
+            "",
+            "From a separate model trained for 3 months ahead. Its ranking can differ from the 1-month one. "
+            "Ranges are wider because more can happen in 3 months.",
+            "",
+            _longer_table(top3, "_3m"),
+            "",
+        ]
+    parts += [
         "## Back-test: how the model did on past data",
         "",
+        _horizon_section(horizons, top_n) if horizons and len(horizons) > 1 else "",
         _compare_section(bt, bt_price),
-        "### Details for the model used today" if bt_price is not None else "",
+        "### Details for the 1-month model" if bt_price is not None else "",
         "",
         _backtest_section(bt),
         "",
-        _signals_section(signals),
+        _signals_section(signals, horizons),
         "## Live scorecard: how past reports turned out",
         "",
         _scorecard_section(scorecard),
         "",
         "## How to read this",
         "",
-        "- **Expected in 1 month**: the model's middle guess for the price about 21 trading days from now.",
+        "- **Expected in 1 month**: the model's middle guess for the price about 21 trading days from now. "
+        "The 3-month table uses about 63 trading days.",
         "- **Likely range (8 in 10)**: in the back-test, the real price landed in a range like this about 8 times out of 10. So 2 times in 10 it lands outside.",
         "- **Chance up**: how often stocks with a similar forecast went up in the back-test.",
         "- **Vs average stock**: how much better or worse than the average stock in the list the model expects.",
         "- **Analyst target**: Wall Street's average 12-month price target from Yahoo Finance. It is a cross-check, not part of the model.",
         "- ⚠️ **earnings**: the company reports results inside the next month. Expect a bigger move than usual, either way.",
+        "- The 2-month forecast for every stock is in `latest.csv`, along with the 1- and 3-month ones.",
         "",
         "## Limits you should know",
         "",
@@ -378,7 +443,8 @@ def write_outputs(out_dir: Path, markdown: str, preds: pd.DataFrame, extra: dict
     }
     paths["report"].write_text(markdown, encoding="utf-8")
     table.to_csv(paths["csv"], index_label="ticker")
-    table[["as_of", "price", "exp_price", "low", "high", "p_up", "score", "rank"]].to_csv(
-        paths["history"], index_label="ticker"
-    )
+    keep = ["as_of", "price", "exp_price", "low", "high", "p_up", "score", "rank"]
+    for sfx in ("_2m", "_3m"):
+        keep += [c + sfx for c in ("exp_price", "low", "high", "p_up", "score") if c + sfx in table.columns]
+    table[keep].to_csv(paths["history"], index_label="ticker")
     return paths

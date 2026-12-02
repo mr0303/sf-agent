@@ -2,7 +2,7 @@
 
 Two parts:
 
-1. **A daily forecast** of every S&P 500 stock over the next month, using prices, company filings and earnings results.
+1. **A daily forecast** of every S&P 500 stock for 1, 2 and 3 months ahead, using prices, company filings and earnings results.
 2. **An ask-a-stock app.** Type a question like *"How will Nvidia do over the next 2 weeks?"* and get a chart of the real price for that past period plus the forecast for the same period ahead.
 
 It is a decision aid, not a crystal ball. It is not financial advice. See "Limits" below.
@@ -10,7 +10,7 @@ It is a decision aid, not a crystal ball. It is not financial advice. See "Limit
 ## The ask-a-stock app
 
 - Type a ticker (`NVDA`), a company name (`Nvidia`), or a full question.
-- Pick a time: **1 week, 2 weeks, 3 weeks or 1 month**. You can also say it in the question ("in 2 weeks", "next month").
+- Pick a time: **1, 2 or 3 weeks, or 1, 2 or 3 months**. You can also say it in the question ("in 2 weeks", "next quarter").
 - The chart shows:
   - **Blue line**: the real price over the past period you picked.
   - **Orange dashed line**: the forecast for the same period ahead.
@@ -20,7 +20,7 @@ It is a decision aid, not a crystal ball. It is not financial advice. See "Limit
 - Stocks outside the S&P 500 still get a price chart and a range based on how much they usually move, but no model forecast.
 - You can put a question in the link: `...?q=NVDA 2 weeks`. Handy for bookmarks.
 
-The model forecasts 1 month ahead. For 1 to 3 weeks, the app scales that forecast down, so treat shorter periods as rough.
+There are separate model forecasts for 1, 2 and 3 months. For 1 to 3 weeks, the app scales the 1-month forecast down, so treat shorter periods as rough.
 
 ### Run it on your computer
 
@@ -41,7 +41,7 @@ The app reads `reports/latest.csv` from this repo. The daily run updates that fi
 
 ## The daily forecast
 
-After each US trading day (06:37 the next morning, Singapore time) it writes:
+After each US trading day (06:37 the next morning, Singapore time; backup runs at 09:13 and 11:47 if GitHub skips it) it writes:
 
 - **[`reports/latest.md`](reports/latest.md)**: the daily report. Open it here on GitHub.
 - `reports/latest.csv`: all ~500 stocks with their numbers. Opens in Excel. The app uses this file.
@@ -49,10 +49,10 @@ After each US trading day (06:37 the next morning, Singapore time) it writes:
 
 The report shows:
 
-1. **Top 20 and bottom 20 stocks** the model expects to do best and worst over the next month.
+1. **Top 20 and bottom 20 stocks** the model expects to do best and worst over the next month, plus a **top 20 for the next 3 months**.
 2. For each: price now, expected price in 1 month, a likely range, the chance it goes up.
 3. **Fundamentals and earnings** for the top 10: P/E, sales growth, margins, last earnings reaction, beat or miss vs analysts.
-4. **A back-test** comparing "prices only" with "prices + fundamentals + earnings", and a table of which inputs mattered.
+4. **A back-test** for each horizon (1, 2, 3 months), comparing "prices only" with "prices + fundamentals + earnings", and a table of which inputs mattered.
 5. **A live scorecard**: once reports are a month old, how they really turned out.
 
 ## How it works, in plain words
@@ -64,7 +64,7 @@ The report shows:
    - **Price**: trends, recent moves, how jumpy the stock is, distance from its 52-week high, and so on.
    - **Fundamentals**: cheap or expensive vs profit, sales, book value and cash flow; return on equity; gross profit; sales and asset growth; profit not backed by cash. Compared within each sector, so banks are compared with banks.
    - **Earnings**: profit vs the same quarter last year, the stock's move around its last earnings release, beat or miss vs analysts.
-5. It learns from history which mix of those measures went with beating the average stock over the next month.
+5. It learns from history which mix of those measures went with beating the average stock. It does this three times: for 1, 2 and 3 months ahead, each a separate model.
 6. It tests itself honestly: learn from the past only, forecast the next year, repeat. A filed number is only used from the day after it was filed, so the test never sees the future.
 7. It turns today's score into an expected price, a range and a chance of going up.
 

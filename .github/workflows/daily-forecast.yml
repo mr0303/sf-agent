@@ -1,10 +1,15 @@
 name: Daily stock forecast
 
-# Runs Monday to Friday at 22:37 UTC. That is after the US market close
+# Main run: Monday to Friday at 22:37 UTC. That is after the US market close
 # all year round, and 06:37 the next morning in Singapore.
+# GitHub sometimes skips scheduled runs when it is busy, so two backup times
+# follow (09:13 and 11:47 Singapore time). A backup only runs if no forecast
+# was saved in the last 8 hours.
 on:
   schedule:
     - cron: "37 22 * * 1-5"
+    - cron: "13 1 * * 2-6"
+    - cron: "47 3 * * 2-6"
   workflow_dispatch:
     inputs:
       extra:
@@ -20,7 +25,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 50
+      - name: Already done today?
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          last=$(git log -1 --format=%ct --grep="^Daily forecast" || true)
+          age=$(( $(date +%s) - ${last:-0} ))
+          if [ "$EVENT" = "schedule" ] && [ "$age" -lt 28800 ]; then
+            echo "A forecast was saved $((age / 60)) minutes ago. Skipping this backup run."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   forecast:
+    needs: check
+    if: needs.check.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -48,6 +77,8 @@ jobs:
         run: |
           git config user.name "stock-agent"
           git config user.email "stock-agent@users.noreply.github.com"
+          as_of=$(python -c "import pandas as pd; print(pd.read_csv('reports/latest.csv')['as_of'].iloc[0])")
           git add reports
-          git diff --cached --quiet || git commit -m "Daily forecast $(date -u +%F)"
+          git diff --cached --quiet || git commit -m "Daily forecast (prices as of $as_of)"
+          git pull --rebase origin main
           git push

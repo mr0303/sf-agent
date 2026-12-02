@@ -163,3 +163,57 @@ def test_real_data_path_with_a_fake_yahoo(tmp_path, monkeypatch):
     assert saved.loc[res["preds"].index[0], "rating"] == "buy"
     assert {"pe", "rev_growth", "eps_surprise", "last_earnings"} <= set(saved.columns)
     assert "Fundamentals:" in pipeline.show([res["preds"].index[0]], tmp_path)
+
+
+def test_three_month_model_does_not_see_the_future(demo):
+    close, volume, uni = demo
+    stocks = close.drop(columns="SPY")
+    panel = model.build_panel(stocks, volume[stocks.columns], uni["sector"], close["SPY"], horizon=63)
+    d = panel.data
+    last = d["k"].max()
+    assert panel.h_steps == 9
+    assert d.loc[d["k"] > last - 9, "fwd"].isna().all()       # last 3 months: outcome unknown
+    assert d.loc[d["k"] <= last - 9, "fwd"].notna().all()
+    bt = model.walk_forward(panel)
+    dates = bt.by_date.index
+    gaps = (dates[1:] - dates[:-1]).days
+    assert gaps.min() >= 80                                    # test periods do not overlap
+    preds = model.forecast_latest(panel, bt)
+    assert (preds["high"] / preds["price"]).median() > 1.05
+
+
+def test_report_has_all_horizons(tmp_path):
+    res = pipeline.run(out_dir=tmp_path, demo=True, years=7)
+    text = res["paths"]["report"].read_text()
+    assert "1, 2 and 3 months compared" in text and "top 20 for the next 3 months" in text
+    saved = pd.read_csv(res["paths"]["csv"], index_col="ticker")
+    assert {"exp_price_2m", "p_up_2m", "exp_price_3m", "low_3m", "high_3m", "rank_3m", "why_3m"} <= set(saved.columns)
+    hist = pd.read_csv(res["paths"]["history"], index_col="ticker")
+    assert {"score_3m", "low_3m", "high_3m", "p_up_3m"} <= set(hist.columns)
+    assert "Expected in 3 months" in pipeline.show([saved.index[0]], tmp_path)
+
+
+def test_unfinished_trading_day_is_dropped():
+    idx = pd.bdate_range("2026-11-25", "2026-12-02")
+    frame = pd.DataFrame({"X": range(len(idx))}, index=idx, dtype=float)
+    prices = data.Prices(frame, frame, frame, frame * 0)
+    during = pipeline.drop_unfinished_day(prices, now=pd.Timestamp("2026-12-02 10:15", tz="America/New_York"))
+    after = pipeline.drop_unfinished_day(prices, now=pd.Timestamp("2026-12-02 17:40", tz="America/New_York"))
+    assert during.close.index[-1] == pd.Timestamp("2026-12-01")
+    assert after.close.index[-1] == pd.Timestamp("2026-12-02")
+
+
+def test_live_scorecard_for_3_months(tmp_path, demo):
+    close, _, _ = demo
+    stocks = close.drop(columns="SPY")
+    day = stocks.index[-80]
+    px = stocks.loc[day]
+    real = stocks.iloc[-80 + 63] / px - 1
+    hist = pd.DataFrame({"as_of": day.date().isoformat(), "price": px, "exp_price": px, "low": px * .9,
+                         "high": px * 1.1, "p_up": .5, "score": 0.0, "rank": 1,
+                         "low_3m": px * 0.5, "high_3m": px * 2, "p_up_3m": 0.6, "score_3m": real,
+                         "exp_price_3m": px})
+    (tmp_path / "history").mkdir()
+    hist.to_csv(tmp_path / "history" / f"{day:%Y-%m-%d}.csv", index_label="ticker")
+    sc = pipeline.live_scorecard(tmp_path, stocks, suffix="_3m")
+    assert sc["horizon"] == "3 months" and sc["ic"] > 0.99 and sc["range_hit"] == 1.0
