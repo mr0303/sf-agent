@@ -69,6 +69,11 @@ def test_settings():
     g = guard.from_settings(vals.get)
     assert g.rules == ["PII", "Prompt Injection"] and g.timeout == 3 and g.region == "apj"
     assert g.where == "Asia-Pacific"
+    assert g.base_url == "https://ap.api.inspect.aidefense.security.cisco.com"   # not the SDK's apj.api
+    assert guard.from_settings({"AI_DEFENSE_API_KEY": "k", "AI_DEFENSE_REGION": "us"}.get).base_url \
+        == "https://us.api.inspect.aidefense.security.cisco.com"
+    with pytest.raises(ValueError):
+        guard.Guard("k", region="mars")
     g2 = guard.from_settings({"AI_DEFENSE_API_KEY": "k", "AI_DEFENSE_URL": "https://x.example"}.get)
     assert g2.where == "https://x.example"
 

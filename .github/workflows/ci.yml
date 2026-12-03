@@ -37,13 +37,13 @@ jobs:
           else
             check "$SEC_USER_AGENT"
           fi
-      - name: Check Cisco AI Defense addresses (APAC)
+      - name: Check Cisco AI Defense address (APAC)
+        continue-on-error: true
         run: |
-          for host in ap.api.inspect.aidefense.security.cisco.com apj.api.inspect.aidefense.security.cisco.com; do
-            code=$(curl -s -o /tmp/aid.txt -w "%{http_code}" -m 15 -X POST -H "Content-Type: application/json" \
-              -d '{"messages":[{"role":"user","content":"hello"}]}' "https://$host/api/v1/inspect/chat")
-            echo "$host -> HTTP $code: $(head -c 150 /tmp/aid.txt | tr -s '[:space:]' ' ')"
-          done
+          host=ap.api.inspect.aidefense.security.cisco.com
+          code=$(curl -s -o /tmp/aid.txt -w "%{http_code}" -m 15 -X POST -H "Content-Type: application/json" \
+            -d '{"messages":[{"role":"user","content":"hello"}]}' "https://$host/api/v1/inspect/chat" || true)
+          echo "$host -> HTTP $code (401 without a key means the address works): $(head -c 150 /tmp/aid.txt 2>/dev/null | tr -s '[:space:]' ' ')"
       - name: Restore downloaded filings (cache)
         uses: actions/cache@v6
         with:

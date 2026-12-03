@@ -30,8 +30,16 @@ DEFAULT_RULES = [
     "Profanity", "Violence & Public Safety Threats", "Sexual Content & Exploitation",
     "Malicious URL Detection",
 ]
-REGION_NAMES = {"apj": "Asia-Pacific", "ap-northeast-1": "Asia-Pacific", "us": "US",
-                "us-west-2": "US", "eu": "Europe", "eu-central-1": "Europe"}
+REGION_NAMES = {"apj": "Asia-Pacific", "ap": "Asia-Pacific", "ap-northeast-1": "Asia-Pacific",
+                "us": "US", "us-west-2": "US", "eu": "Europe", "eu-central-1": "Europe"}
+# Addresses from Cisco's Inspection API docs. The SDK's own Asia-Pacific address
+# (apj.api...) does not exist (checked from GitHub on 3 Dec 2026), so we always pass these.
+REGION_URLS = {
+    "Asia-Pacific": "https://ap.api.inspect.aidefense.security.cisco.com",
+    "US": "https://us.api.inspect.aidefense.security.cisco.com",
+    "Europe": "https://eu.api.inspect.aidefense.security.cisco.com",
+}
+SDK_REGION = {"Asia-Pacific": "ap-northeast-1", "US": "us-west-2", "Europe": "eu-central-1"}
 
 # plain words for what AI Defense found
 CLASS_WORDS = {
@@ -85,8 +93,12 @@ class Guard:
 
     def __init__(self, api_key: str, region: str = DEFAULT_REGION, base_url: str | None = None,
                  rules: list[str] | None = None, timeout: int = DEFAULT_TIMEOUT, client=None):
-        self.region = region or DEFAULT_REGION
-        self.base_url = base_url or None
+        self.region = (region or DEFAULT_REGION).lower()
+        name = REGION_NAMES.get(self.region)
+        if name is None and not base_url:
+            raise ValueError(f"Unknown AI_DEFENSE_REGION {region!r}: use apj, us or eu")
+        self.custom_url = bool(base_url)
+        self.base_url = (base_url or REGION_URLS[name]).rstrip("/")
         self.rules = rules or list(DEFAULT_RULES)
         self.timeout = int(timeout or DEFAULT_TIMEOUT)
         self._client = client
@@ -94,13 +106,14 @@ class Guard:
 
     @property
     def where(self) -> str:
-        return self.base_url or REGION_NAMES.get(self.region, self.region)
+        return self.base_url if self.custom_url else REGION_NAMES.get(self.region, self.region)
 
     def _get_client(self):
         if self._client is None:
             from aidefense import ChatInspectionClient, Config
 
-            cfg = Config(region=self.region, runtime_base_url=self.base_url, timeout=self.timeout,
+            cfg = Config(region=SDK_REGION.get(REGION_NAMES.get(self.region), "us-west-2"),
+                         runtime_base_url=self.base_url, timeout=self.timeout,
                          retry_config={"total": 1, "backoff_factor": 0.3})
             self._client = ChatInspectionClient(api_key=self._api_key, config=cfg)
         return self._client
