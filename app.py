@@ -281,25 +281,28 @@ if first_visit:
 
 def ask(text: str, inspect: bool = True) -> None:
     """inspect: send the question to Cisco AI Defense first (off for the app's own buttons)."""
-    notice = None
+    notice, check_line = None, None
     if inspect and guard is not None:
         with st.spinner("Checking your question with Cisco AI Defense..."):
             verdict = guard.check(text)
+        check_line = verdict.summary()
         if verdict.checked and not verdict.safe:
             shown = "(question hidden: it contained personal data)" if verdict.privacy else text
             st.session_state.msgs.append({"role": "user", "text": shown})
             st.session_state.msgs.append({"role": "assistant", "id": st.session_state.next_id,
                                           "blocked": verdict.message(), "event_id": verdict.event_id,
-                                          "severity": verdict.severity})
+                                          "severity": verdict.severity, "check": check_line})
             st.session_state.next_id += 1
             return
         if not verdict.checked:
             notice = (f"Cisco AI Defense could not check this question ({verdict.error}), "
                       "so it was answered without the check.")
+        elif verdict.flagged:
+            notice = verdict.note()
     q = al.parse_question(text, forecast)
     st.session_state.msgs.append({"role": "user", "text": text})
     st.session_state.msgs.append({
-        "notice": notice,
+        "notice": notice, "check": check_line,
         "role": "assistant", "id": st.session_state.next_id,
         "tickers": (q.tickers + q.unknown)[:MAX_STOCKS], "unknown": [],
         "window": q.window,
@@ -336,12 +339,15 @@ with st.sidebar:
     else:
         ok, err = guard_status(GUARD_KEY, GUARD_CODE)
         if ok:
-            st.caption(f"🛡️ Questions are checked by Cisco AI Defense ({guard.where}).")
+            st.caption(f"🛡️ Questions are checked by Cisco AI Defense ({guard.where}), "
+                       f"using {guard.mode}.")
             if guard.skipped:
                 st.caption("Rules your AI Defense doesn't support were skipped: " + ", ".join(guard.skipped))
         else:
             st.caption(f"⚠️ Cisco AI Defense is set up but not answering ({err}). "
                        "Questions are answered without the check.")
+    show_checks = st.toggle("Show AI Defense result under each answer", value=True,
+                            disabled=guard is None, key="show_checks") if guard is not None else False
     if st.session_state.msgs:
         st.button("Clear chat", width="stretch", on_click=lambda: st.session_state.update(msgs=[]))
 
@@ -366,12 +372,13 @@ for m in st.session_state.msgs:
             continue
         if m.get("blocked"):
             st.error("🛡️ " + m["blocked"])
-            if m.get("event_id"):
-                st.caption(f"AI Defense event ID: {m['event_id']}"
-                           + (f" · severity {m['severity'].lower()}" if m.get("severity") else ""))
+            if show_checks and m.get("check"):
+                st.caption("🛡️ " + m["check"])
             continue
         if m.get("notice"):
             st.caption("⚠️ " + m["notice"])
+        if show_checks and m.get("check") and not m.get("notice"):
+            st.caption("🛡️ " + m["check"])
         stocks = m["tickers"] or m["unknown"]
         if not stocks:
             st.write("I couldn't tell which stock you mean. Try a ticker (like **NVDA**) "
