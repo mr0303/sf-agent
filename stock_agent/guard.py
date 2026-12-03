@@ -73,6 +73,27 @@ class Verdict:
     event_id: str | None = None
     error: str | None = None          # why the check did not happen
     flagged: bool = False             # AI Defense found something, even if the policy allows it
+    action: str | None = None         # the policy's action, as AI Defense reported it
+    classes: list[str] = field(default_factory=list)   # raw AI Defense classifications
+
+    def summary(self) -> str:
+        """One line for the app: what AI Defense said about this question."""
+        if not self.checked:
+            return f"AI Defense: could not check ({self.error})"
+        parts = []
+        if self.flagged:
+            found = ", ".join(self.rules) or ", ".join(c.replace("_", " ").lower() for c in self.classes)
+            parts.append("flagged" + (f": {found}" if found else ""))
+            if self.severity and self.severity != "NONE_SEVERITY":
+                parts.append(f"severity {self.severity.lower()}")
+            parts.append("blocked" if not self.safe else "allowed by policy")
+        else:
+            parts.append("no issues found")
+        if self.action:
+            parts.append(f"action {self.action}")
+        if self.event_id:
+            parts.append(f"event {self.event_id}")
+        return "AI Defense: " + " · ".join(parts)
 
     @property
     def privacy(self) -> bool:
@@ -180,7 +201,7 @@ class Guard:
         # the policy's action decides; without one, anything unsafe is blocked
         blocked = action == "Block" if action in ("Block", "Allow") else not result.is_safe
         return Verdict(
-            checked=True, safe=not blocked, flagged=flagged,
+            checked=True, safe=not blocked, flagged=flagged, action=action, classes=classes,
             reasons=[CLASS_WORDS.get(c, c.replace("_", " ").lower()) for c in classes],
             rules=rules, severity=_val(result.severity) if result.severity else None,
             event_id=getattr(result, "event_id", None),
