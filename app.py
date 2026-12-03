@@ -118,14 +118,14 @@ def setting(name: str) -> str | None:
 
 
 @st.cache_resource(show_spinner=False)
-def get_guard(key_hint: str):
+def get_guard(key_hint: str, code_version: float):
     return ai_guard.from_settings(setting)
 
 
 @st.cache_data(ttl=900, show_spinner=False)
-def guard_status(key_hint: str) -> tuple[bool, str | None]:
+def guard_status(key_hint: str, code_version: float) -> tuple[bool, str | None]:
     """Quick test call so the sidebar can say whether AI Defense is working."""
-    g = get_guard(key_hint)
+    g = get_guard(key_hint, code_version)
     if g is None:
         return False, None
     v = g.check("What is the price of AAPL?")
@@ -133,7 +133,8 @@ def guard_status(key_hint: str) -> tuple[bool, str | None]:
 
 
 GUARD_KEY = (setting("AI_DEFENSE_API_KEY") or "")[-4:]  # changes when the key changes
-guard = get_guard(GUARD_KEY)
+GUARD_CODE = Path(ai_guard.__file__).stat().st_mtime     # changes when guard.py is updated
+guard = get_guard(GUARD_KEY, GUARD_CODE)
 
 csv_path = REPORTS / "latest.csv"
 if csv_path.exists():
@@ -333,9 +334,11 @@ with st.sidebar:
     if guard is None:
         st.caption("Cisco AI Defense is off (no API key set).")
     else:
-        ok, err = guard_status(GUARD_KEY)
+        ok, err = guard_status(GUARD_KEY, GUARD_CODE)
         if ok:
             st.caption(f"🛡️ Questions are checked by Cisco AI Defense ({guard.where}).")
+            if guard.skipped:
+                st.caption("Rules your AI Defense doesn't support were skipped: " + ", ".join(guard.skipped))
         else:
             st.caption(f"⚠️ Cisco AI Defense is set up but not answering ({err}). "
                        "Questions are answered without the check.")

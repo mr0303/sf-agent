@@ -17,6 +17,7 @@ app shows a notice (fail open).
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from dataclasses import dataclass, field
 from typing import Callable
@@ -25,11 +26,14 @@ log = logging.getLogger(__name__)
 
 DEFAULT_REGION = "apj"
 DEFAULT_TIMEOUT = 5
+# Rule names accepted by the Inspection API (its reference lists these; the SDK
+# also lists "Malicious URL Detection", which the API rejects). If the API ever
+# rejects one, Guard.check drops it and tries again.
 DEFAULT_RULES = [
-    "Prompt Injection", "PII", "PCI", "PHI", "Toxicity", "Harassment", "Hate Speech",
-    "Profanity", "Violence & Public Safety Threats", "Sexual Content & Exploitation",
-    "Malicious URL Detection",
+    "Prompt Injection", "PII", "PCI", "PHI", "Harassment", "Hate Speech", "Profanity",
+    "Violence & Public Safety Threats", "Sexual Content & Exploitation", "Toxicity",
 ]
+INVALID_RULE = re.compile(r"invalid rule name:\s*([^\"'\]\},\n]+)", re.I)
 REGION_NAMES = {"apj": "Asia-Pacific", "ap": "Asia-Pacific", "ap-northeast-1": "Asia-Pacific",
                 "us": "US", "us-west-2": "US", "eu": "Europe", "eu-central-1": "Europe"}
 # Addresses from Cisco's Inspection API docs. The SDK's own Asia-Pacific address
@@ -99,7 +103,8 @@ class Guard:
             raise ValueError(f"Unknown AI_DEFENSE_REGION {region!r}: use apj, us or eu")
         self.custom_url = bool(base_url)
         self.base_url = (base_url or REGION_URLS[name]).rstrip("/")
-        self.rules = rules or list(DEFAULT_RULES)
+        self.rules = list(rules or DEFAULT_RULES)
+        self.skipped: list[str] = []   # rules AI Defense said it does not know
         self.timeout = int(timeout or DEFAULT_TIMEOUT)
         self._client = client
         self._api_key = api_key
@@ -129,19 +134,31 @@ class Guard:
         return InspectionConfig(enabled_rules=rules)
 
     def check(self, text: str, user: str | None = None) -> Verdict:
-        try:
-            from aidefense.runtime import Metadata
+        result = None
+        for _ in range(len(self.rules) + 1):
+            try:
+                from aidefense.runtime import Metadata
 
-            result = self._get_client().inspect_prompt(
-                text,
-                metadata=Metadata(user=user, src_app="sf-stock-agent"),
-                config=self._inspection_config(),
-                request_id=str(uuid.uuid4()),
-                timeout=self.timeout,
-            )
-        except Exception as exc:  # fail open
-            log.warning("AI Defense check failed: %s", exc)
-            return Verdict(checked=False, error=_short_error(exc))
+                result = self._get_client().inspect_prompt(
+                    text,
+                    metadata=Metadata(user=user, src_app="sf-stock-agent"),
+                    config=self._inspection_config(),
+                    request_id=str(uuid.uuid4()),
+                    timeout=self.timeout,
+                )
+                break
+            except Exception as exc:
+                bad = INVALID_RULE.search(str(exc))
+                name = bad.group(1).strip() if bad else None
+                if name in self.rules and len(self.rules) > 1:
+                    self.rules.remove(name)          # drop the unknown rule and try again
+                    self.skipped.append(name)
+                    log.warning("AI Defense does not accept rule %r; checking without it", name)
+                    continue
+                log.warning("AI Defense check failed: %s", exc)   # fail open
+                return Verdict(checked=False, error=_short_error(exc))
+        if result is None:
+            return Verdict(checked=False, error="no rules were accepted")
         classes = [_val(c) for c in (result.classifications or [])]
         rules = [str(_val(r.rule_name)) for r in (result.rules or []) if getattr(r, "rule_name", None)]
         blocked = (not result.is_safe) or _val(getattr(result, "action", None)) == "Block"
