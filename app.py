@@ -21,6 +21,7 @@ import importlib
 
 import stock_agent.app_logic
 import stock_agent.data
+import stock_agent.guard
 import stock_agent.model
 import stock_agent.report
 
@@ -29,7 +30,8 @@ def _reload_if_changed() -> None:
     """Streamlit keeps imported modules in memory when the code is updated.
     If any of our files changed, reload them all (in order), so new and old
     code are never mixed."""
-    mods = [stock_agent.model, stock_agent.data, stock_agent.report, stock_agent.app_logic]
+    mods = [stock_agent.model, stock_agent.data, stock_agent.report, stock_agent.app_logic,
+            stock_agent.guard]
     stamps = [Path(m.__file__).stat().st_mtime for m in mods]
     if any(getattr(m, "_file_mtime", None) != t for m, t in zip(mods, stamps)):
         for m, t in zip(mods, stamps):
@@ -40,6 +42,7 @@ def _reload_if_changed() -> None:
 _reload_if_changed()
 
 from stock_agent import app_logic as al  # noqa: E402
+from stock_agent import guard as ai_guard  # noqa: E402
 from stock_agent.report import DISCLAIMER, earnings_line, fund_line, money, pct  # noqa: E402
 
 ROOT = Path(__file__).parent
@@ -103,6 +106,34 @@ def news(ticker: str) -> list[dict]:
     except Exception:
         return []
 
+
+def setting(name: str) -> str | None:
+    """A setting from Streamlit secrets, or else from the environment."""
+    try:
+        if name in st.secrets:
+            return str(st.secrets[name])
+    except Exception:
+        pass
+    return os.environ.get(name)
+
+
+@st.cache_resource(show_spinner=False)
+def get_guard(key_hint: str):
+    return ai_guard.from_settings(setting)
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def guard_status(key_hint: str) -> tuple[bool, str | None]:
+    """Quick test call so the sidebar can say whether AI Defense is working."""
+    g = get_guard(key_hint)
+    if g is None:
+        return False, None
+    v = g.check("What is the price of AAPL?")
+    return v.checked, v.error
+
+
+GUARD_KEY = (setting("AI_DEFENSE_API_KEY") or "")[-4:]  # changes when the key changes
+guard = get_guard(GUARD_KEY)
 
 csv_path = REPORTS / "latest.csv"
 if csv_path.exists():
@@ -247,10 +278,27 @@ if first_visit:
     st.session_state.msgs = []
     st.session_state.next_id = 0
 
-def ask(text: str) -> None:
+def ask(text: str, inspect: bool = True) -> None:
+    """inspect: send the question to Cisco AI Defense first (off for the app's own buttons)."""
+    notice = None
+    if inspect and guard is not None:
+        with st.spinner("Checking your question with Cisco AI Defense..."):
+            verdict = guard.check(text)
+        if verdict.checked and not verdict.safe:
+            shown = "(question hidden: it contained personal data)" if verdict.privacy else text
+            st.session_state.msgs.append({"role": "user", "text": shown})
+            st.session_state.msgs.append({"role": "assistant", "id": st.session_state.next_id,
+                                          "blocked": verdict.message(), "event_id": verdict.event_id,
+                                          "severity": verdict.severity})
+            st.session_state.next_id += 1
+            return
+        if not verdict.checked:
+            notice = (f"Cisco AI Defense could not check this question ({verdict.error}), "
+                      "so it was answered without the check.")
     q = al.parse_question(text, forecast)
     st.session_state.msgs.append({"role": "user", "text": text})
     st.session_state.msgs.append({
+        "notice": notice,
         "role": "assistant", "id": st.session_state.next_id,
         "tickers": (q.tickers + q.unknown)[:MAX_STOCKS], "unknown": [],
         "window": q.window,
@@ -260,7 +308,7 @@ def ask(text: str) -> None:
 
 def _ask_example() -> None:
     if st.session_state.get("example"):
-        ask(st.session_state.example)
+        ask(st.session_state.example, inspect=False)
     st.session_state.example = None
 
 
@@ -280,7 +328,17 @@ with st.sidebar:
         st.markdown("**Today's top 5**")
         for t, r in forecast.sort_values("rank").head(5).iterrows():
             st.button(f"{t} · {pct(r['exp_return'])} in 1 month", key=f"top_{t}", width="stretch",
-                      on_click=ask, args=(t,))
+                      on_click=ask, args=(t, False))
+    st.markdown("**Safety check**")
+    if guard is None:
+        st.caption("Cisco AI Defense is off (no API key set).")
+    else:
+        ok, err = guard_status(GUARD_KEY)
+        if ok:
+            st.caption(f"🛡️ Questions are checked by Cisco AI Defense ({guard.where}).")
+        else:
+            st.caption(f"⚠️ Cisco AI Defense is set up but not answering ({err}). "
+                       "Questions are answered without the check.")
     if st.session_state.msgs:
         st.button("Clear chat", width="stretch", on_click=lambda: st.session_state.update(msgs=[]))
 
@@ -303,6 +361,14 @@ for m in st.session_state.msgs:
         if m["role"] == "user":
             st.write(m["text"])
             continue
+        if m.get("blocked"):
+            st.error("🛡️ " + m["blocked"])
+            if m.get("event_id"):
+                st.caption(f"AI Defense event ID: {m['event_id']}"
+                           + (f" · severity {m['severity'].lower()}" if m.get("severity") else ""))
+            continue
+        if m.get("notice"):
+            st.caption("⚠️ " + m["notice"])
         stocks = m["tickers"] or m["unknown"]
         if not stocks:
             st.write("I couldn't tell which stock you mean. Try a ticker (like **NVDA**) "
