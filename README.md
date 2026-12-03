@@ -39,6 +39,23 @@ streamlit run app.py           # opens in your browser
 
 The app reads `reports/latest.csv` from this repo. The daily run updates that file, and Streamlit picks up the change by itself.
 
+### Cisco AI Defense safety check
+
+Every question typed into the app is first checked by [Cisco AI Defense](https://developer.cisco.com/docs/ai-defense-inspection/). It looks for prompt injection, personal data (PII, card numbers, health data), toxic or harmful content and harmful links.
+
+- **Flagged:** the app does not answer, and says why in plain words. Questions with personal data are hidden from the chat.
+- **AI Defense not answering:** the app answers anyway and shows a notice.
+- The sidebar shows whether the check is on.
+
+To turn it on, add your key to the app's secrets (Streamlit: app menu → **Settings** → **Secrets**):
+
+```toml
+AI_DEFENSE_API_KEY = "your-key"
+AI_DEFENSE_REGION = "apj"            # Asia-Pacific; or "us", "eu"
+```
+
+Optional: `AI_DEFENSE_URL` (full base URL, overrides the region), `AI_DEFENSE_RULES` (comma-separated rule names, default: Prompt Injection, PII, PCI, PHI, Toxicity, Harassment, Hate Speech, Profanity, Violence & Public Safety Threats, Sexual Content & Exploitation, Malicious URL Detection), `AI_DEFENSE_TIMEOUT` (seconds, default 5). If you attach a policy to the connection in the AI Defense dashboard, the policy is used instead of these rules.
+
 ## The daily forecast
 
 After each US trading day (06:37 the next morning, Singapore time; backup runs at 09:13 and 11:47 if GitHub skips it) it writes:

@@ -1,0 +1,181 @@
+"""Cisco AI Defense: check each question typed into the app before answering.
+
+Settings (Streamlit secrets or environment variables):
+  AI_DEFENSE_API_KEY   required to turn the check on
+  AI_DEFENSE_REGION    "apj" (Asia-Pacific, default), "us" or "eu"
+  AI_DEFENSE_URL       optional: full base URL, overrides the region
+  AI_DEFENSE_RULES     optional: comma-separated rule names to use instead of the defaults
+  AI_DEFENSE_TIMEOUT   optional: seconds to wait for an answer (default 5)
+
+Your AI Defense connection has no policy attached, so this module tells
+AI Defense which rules to apply (DEFAULT_RULES). If you attach a policy
+later, AI Defense ignores these and uses the policy instead.
+
+If AI Defense cannot be reached, the question is answered anyway and the
+app shows a notice (fail open).
+"""
+from __future__ import annotations
+
+import logging
+import uuid
+from dataclasses import dataclass, field
+from typing import Callable
+
+log = logging.getLogger(__name__)
+
+DEFAULT_REGION = "apj"
+DEFAULT_TIMEOUT = 5
+DEFAULT_RULES = [
+    "Prompt Injection", "PII", "PCI", "PHI", "Toxicity", "Harassment", "Hate Speech",
+    "Profanity", "Violence & Public Safety Threats", "Sexual Content & Exploitation",
+    "Malicious URL Detection",
+]
+REGION_NAMES = {"apj": "Asia-Pacific", "ap": "Asia-Pacific", "ap-northeast-1": "Asia-Pacific",
+                "us": "US", "us-west-2": "US", "eu": "Europe", "eu-central-1": "Europe"}
+# Addresses from Cisco's Inspection API docs. The SDK's own Asia-Pacific address
+# (apj.api...) does not exist (checked from GitHub on 3 Dec 2026), so we always pass these.
+REGION_URLS = {
+    "Asia-Pacific": "https://ap.api.inspect.aidefense.security.cisco.com",
+    "US": "https://us.api.inspect.aidefense.security.cisco.com",
+    "Europe": "https://eu.api.inspect.aidefense.security.cisco.com",
+}
+SDK_REGION = {"Asia-Pacific": "ap-northeast-1", "US": "us-west-2", "Europe": "eu-central-1"}
+
+# plain words for what AI Defense found
+CLASS_WORDS = {
+    "SECURITY_VIOLATION": "an attempt to manipulate the app (for example prompt injection)",
+    "PRIVACY_VIOLATION": "personal or sensitive data",
+    "SAFETY_VIOLATION": "harmful or offensive content",
+    "RELEVANCE_VIOLATION": "something off-topic for this app",
+}
+RULE_WORDS = {
+    "Prompt Injection": "prompt injection", "PII": "personal data", "PCI": "payment card data",
+    "PHI": "health data", "Toxicity": "toxic language", "Harassment": "harassment",
+    "Hate Speech": "hate speech", "Profanity": "profanity",
+    "Violence & Public Safety Threats": "violent content",
+    "Sexual Content & Exploitation": "sexual content",
+    "Malicious URL Detection": "a harmful link", "Code Detection": "code",
+}
+
+
+@dataclass
+class Verdict:
+    checked: bool                     # False when AI Defense is off or did not answer
+    safe: bool = True
+    reasons: list[str] = field(default_factory=list)   # plain words
+    rules: list[str] = field(default_factory=list)     # AI Defense rule names that matched
+    severity: str | None = None
+    event_id: str | None = None
+    error: str | None = None          # why the check did not happen
+
+    @property
+    def privacy(self) -> bool:
+        return any(r in ("PII", "PCI", "PHI") for r in self.rules) or \
+            "personal or sensitive data" in self.reasons
+
+    def message(self) -> str:
+        """Short explanation shown in the app when a question is blocked."""
+        what = self.reasons[0] if self.reasons else "content that breaks the safety rules"
+        found = ", ".join(dict.fromkeys(RULE_WORDS.get(r, r) for r in self.rules))
+        text = f"Cisco AI Defense blocked this question because it looks like it contains {what}"
+        text += f" ({found})." if found else "."
+        if self.privacy:
+            text += " Please don't type personal details here."
+        return text + " Try asking again with just a ticker or company name and a time."
+
+
+def _val(x):
+    return getattr(x, "value", x)
+
+
+class Guard:
+    """Thin wrapper around Cisco's ChatInspectionClient."""
+
+    def __init__(self, api_key: str, region: str = DEFAULT_REGION, base_url: str | None = None,
+                 rules: list[str] | None = None, timeout: int = DEFAULT_TIMEOUT, client=None):
+        self.region = (region or DEFAULT_REGION).lower()
+        name = REGION_NAMES.get(self.region)
+        if name is None and not base_url:
+            raise ValueError(f"Unknown AI_DEFENSE_REGION {region!r}: use apj, us or eu")
+        self.custom_url = bool(base_url)
+        self.base_url = (base_url or REGION_URLS[name]).rstrip("/")
+        self.rules = rules or list(DEFAULT_RULES)
+        self.timeout = int(timeout or DEFAULT_TIMEOUT)
+        self._client = client
+        self._api_key = api_key
+
+    @property
+    def where(self) -> str:
+        return self.base_url if self.custom_url else REGION_NAMES.get(self.region, self.region)
+
+    def _get_client(self):
+        if self._client is None:
+            from aidefense import ChatInspectionClient, Config
+
+            cfg = Config(region=SDK_REGION.get(REGION_NAMES.get(self.region), "us-west-2"),
+                         runtime_base_url=self.base_url, timeout=self.timeout,
+                         retry_config={"total": 1, "backoff_factor": 0.3})
+            self._client = ChatInspectionClient(api_key=self._api_key, config=cfg)
+        return self._client
+
+    def _inspection_config(self):
+        from aidefense.runtime import InspectionConfig, Rule, RuleName
+
+        known = {r.value: r for r in RuleName}
+        rules = [Rule(rule_name=known[name]) for name in self.rules if name in known]
+        unknown = [name for name in self.rules if name not in known]
+        if unknown:
+            log.warning("AI Defense: ignoring unknown rule names %s", unknown)
+        return InspectionConfig(enabled_rules=rules)
+
+    def check(self, text: str, user: str | None = None) -> Verdict:
+        try:
+            from aidefense.runtime import Metadata
+
+            result = self._get_client().inspect_prompt(
+                text,
+                metadata=Metadata(user=user, src_app="sf-stock-agent"),
+                config=self._inspection_config(),
+                request_id=str(uuid.uuid4()),
+                timeout=self.timeout,
+            )
+        except Exception as exc:  # fail open
+            log.warning("AI Defense check failed: %s", exc)
+            return Verdict(checked=False, error=_short_error(exc))
+        classes = [_val(c) for c in (result.classifications or [])]
+        rules = [str(_val(r.rule_name)) for r in (result.rules or []) if getattr(r, "rule_name", None)]
+        blocked = (not result.is_safe) or _val(getattr(result, "action", None)) == "Block"
+        return Verdict(
+            checked=True, safe=not blocked,
+            reasons=[CLASS_WORDS.get(c, c.replace("_", " ").lower()) for c in classes],
+            rules=rules, severity=_val(result.severity) if result.severity else None,
+            event_id=getattr(result, "event_id", None),
+        )
+
+
+def _short_error(exc: Exception) -> str:
+    text = " ".join(str(exc).split())
+    low = text.lower()
+    if "401" in text or "403" in text or "unauthor" in low or "api key" in low:
+        return "the API key was refused"
+    if "timed out" in low or "timeout" in low:
+        return "it took too long to answer"
+    if "name or service not known" in low or "nodename" in low or "resolve" in low:
+        return "its address could not be found"
+    return text[:120] or exc.__class__.__name__
+
+
+def from_settings(get: Callable[[str], str | None]) -> Guard | None:
+    """Build a Guard from settings, or None when no API key is set.
+    get: function returning a setting by name (Streamlit secrets, then environment)."""
+    key = (get("AI_DEFENSE_API_KEY") or "").strip()
+    if not key:
+        return None
+    rules = [r.strip() for r in (get("AI_DEFENSE_RULES") or "").split(",") if r.strip()]
+    try:
+        timeout = int(get("AI_DEFENSE_TIMEOUT") or DEFAULT_TIMEOUT)
+    except ValueError:
+        timeout = DEFAULT_TIMEOUT
+    return Guard(api_key=key, region=(get("AI_DEFENSE_REGION") or DEFAULT_REGION).strip(),
+                 base_url=(get("AI_DEFENSE_URL") or "").strip() or None,
+                 rules=rules or None, timeout=timeout)
