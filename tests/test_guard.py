@@ -115,3 +115,30 @@ def test_app_without_key_says_off(tmp_path, monkeypatch):
     at = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=60).run()
     assert not at.exception
     assert any("AI Defense is off" in c.value for c in at.sidebar.caption)
+
+
+class PickyClient(FakeClient):
+    """Rejects rules it does not know, like the real API did on 3 Dec 2026."""
+    KNOWN = {"Prompt Injection", "PII", "PCI", "PHI", "Harassment", "Hate Speech", "Profanity",
+             "Violence & Public Safety Threats", "Sexual Content & Exploitation"}
+
+    def inspect_prompt(self, text, metadata=None, config=None, **k):
+        for r in config.enabled_rules:
+            if r.rule_name.value not in self.KNOWN:
+                raise RuntimeError("Bad request: error: failed to validate request: "
+                                   f"invalid rule name: {r.rule_name.value}")
+        return super().inspect_prompt(text, metadata=metadata, config=config, **k)
+
+
+def test_default_rules_have_no_malicious_url_rule():
+    assert "Malicious URL Detection" not in guard.DEFAULT_RULES
+
+
+def test_unknown_rule_is_dropped_and_check_still_works():
+    picky = PickyClient()
+    g = guard.Guard("key", client=picky, rules=guard.DEFAULT_RULES + ["Malicious URL Detection"])
+    v = g.check("my card 4111 1111 1111 1111")
+    assert v.checked and not v.safe and v.rules == ["PCI"]
+    assert set(g.skipped) == {"Toxicity", "Malicious URL Detection"}
+    n = len(picky.calls)
+    assert g.check("How is NVDA?").safe and len(picky.calls) == n + 1   # no more retries needed
