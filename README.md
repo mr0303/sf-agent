@@ -41,7 +41,7 @@ The app reads `reports/latest.csv` from this repo. The daily run updates that fi
 
 ### Cisco AI Defense safety check
 
-Every question typed into the app is first checked by [Cisco AI Defense](https://developer.cisco.com/docs/ai-defense-inspection/). It looks for prompt injection, personal data (PII, card numbers, health data), toxic or harmful content and harmful links.
+Every question typed into the app is first checked by [Cisco AI Defense](https://developer.cisco.com/docs/ai-defense-inspection/). It checks the question against the rules in your AI Defense policy (for example prompt injection, personal data, harmful content).
 
 - **Flagged:** the app does not answer, and says why in plain words. Questions with personal data are hidden from the chat.
 - **AI Defense not answering:** the app answers anyway and shows a notice.
@@ -54,7 +54,9 @@ AI_DEFENSE_API_KEY = "your-key"
 AI_DEFENSE_REGION = "apj"            # Asia-Pacific; or "us", "eu"
 ```
 
-Optional: `AI_DEFENSE_URL` (full base URL, overrides the region), `AI_DEFENSE_RULES` (comma-separated rule names, default: Prompt Injection, PII, PCI, PHI, Toxicity, Harassment, Hate Speech, Profanity, Violence & Public Safety Threats, Sexual Content & Exploitation, Malicious URL Detection), `AI_DEFENSE_TIMEOUT` (seconds, default 5). If you attach a policy to the connection in the AI Defense dashboard, the policy is used instead of these rules.
+**Rules come from your AI Defense policy.** Attach a policy to the app's connection in the AI Defense dashboard; the app sends no rules of its own. The policy's action decides: *Block* blocks the question; a flagged question the policy allows is answered with a note. Blocks show in AI Defense under **AI Events**.
+
+Optional: `AI_DEFENSE_URL` (full base URL, overrides the region), `AI_DEFENSE_TIMEOUT` (seconds, default 5), `AI_DEFENSE_RULES` (only for a connection with **no** policy: comma-separated rule names, or `default` for Prompt Injection, PII, PCI, PHI, Harassment, Hate Speech, Profanity, Violence & Public Safety Threats, Sexual Content & Exploitation, Toxicity).
 
 ## The daily forecast
 

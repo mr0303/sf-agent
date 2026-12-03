@@ -4,12 +4,13 @@ Settings (Streamlit secrets or environment variables):
   AI_DEFENSE_API_KEY   required to turn the check on
   AI_DEFENSE_REGION    "apj" (Asia-Pacific, default), "us" or "eu"
   AI_DEFENSE_URL       optional: full base URL, overrides the region
-  AI_DEFENSE_RULES     optional: comma-separated rule names to use instead of the defaults
+  AI_DEFENSE_RULES     optional: comma-separated rule names, ONLY for a connection with no
+                       policy. Leave it out to use the policy set in AI Defense (default).
   AI_DEFENSE_TIMEOUT   optional: seconds to wait for an answer (default 5)
 
-Your AI Defense connection has no policy attached, so this module tells
-AI Defense which rules to apply (DEFAULT_RULES). If you attach a policy
-later, AI Defense ignores these and uses the policy instead.
+Rules: by default the app sends no rules, so AI Defense applies the policy
+attached to the connection, and its action decides: "Block" blocks the
+question; a flagged question the policy allows is answered with a note.
 
 If AI Defense cannot be reached, the question is answered anyway and the
 app shows a notice (fail open).
@@ -71,6 +72,7 @@ class Verdict:
     severity: str | None = None
     event_id: str | None = None
     error: str | None = None          # why the check did not happen
+    flagged: bool = False             # AI Defense found something, even if the policy allows it
 
     @property
     def privacy(self) -> bool:
@@ -86,6 +88,11 @@ class Verdict:
         if self.privacy:
             text += " Please don't type personal details here."
         return text + " Try asking again with just a ticker or company name and a time."
+
+    def note(self) -> str:
+        """Short note for a question that was flagged but allowed by the policy."""
+        what = self.reasons[0] if self.reasons else "something your policy watches for"
+        return f"Cisco AI Defense flagged this question ({what}), but your policy allows it."
 
 
 def _val(x):
@@ -103,11 +110,16 @@ class Guard:
             raise ValueError(f"Unknown AI_DEFENSE_REGION {region!r}: use apj, us or eu")
         self.custom_url = bool(base_url)
         self.base_url = (base_url or REGION_URLS[name]).rstrip("/")
-        self.rules = list(rules or DEFAULT_RULES)
+        # None = use the policy attached to the connection in AI Defense
+        self.rules = list(rules) if rules else None
         self.skipped: list[str] = []   # rules AI Defense said it does not know
         self.timeout = int(timeout or DEFAULT_TIMEOUT)
         self._client = client
         self._api_key = api_key
+
+    @property
+    def mode(self) -> str:
+        return "your AI Defense policy" if self.rules is None else "rules set by the app"
 
     @property
     def where(self) -> str:
@@ -124,6 +136,8 @@ class Guard:
         return self._client
 
     def _inspection_config(self):
+        if self.rules is None:
+            return None   # AI Defense uses the connection's policy
         from aidefense.runtime import InspectionConfig, Rule, RuleName
 
         known = {r.value: r for r in RuleName}
@@ -135,7 +149,7 @@ class Guard:
 
     def check(self, text: str, user: str | None = None) -> Verdict:
         result = None
-        for _ in range(len(self.rules) + 1):
+        for _ in range(len(self.rules or []) + 1):
             try:
                 from aidefense.runtime import Metadata
 
@@ -150,7 +164,7 @@ class Guard:
             except Exception as exc:
                 bad = INVALID_RULE.search(str(exc))
                 name = bad.group(1).strip() if bad else None
-                if name in self.rules and len(self.rules) > 1:
+                if self.rules and name in self.rules and len(self.rules) > 1:
                     self.rules.remove(name)          # drop the unknown rule and try again
                     self.skipped.append(name)
                     log.warning("AI Defense does not accept rule %r; checking without it", name)
@@ -161,9 +175,12 @@ class Guard:
             return Verdict(checked=False, error="no rules were accepted")
         classes = [_val(c) for c in (result.classifications or [])]
         rules = [str(_val(r.rule_name)) for r in (result.rules or []) if getattr(r, "rule_name", None)]
-        blocked = (not result.is_safe) or _val(getattr(result, "action", None)) == "Block"
+        action = _val(getattr(result, "action", None))
+        flagged = (not result.is_safe) or bool(classes)
+        # the policy's action decides; without one, anything unsafe is blocked
+        blocked = action == "Block" if action in ("Block", "Allow") else not result.is_safe
         return Verdict(
-            checked=True, safe=not blocked,
+            checked=True, safe=not blocked, flagged=flagged,
             reasons=[CLASS_WORDS.get(c, c.replace("_", " ").lower()) for c in classes],
             rules=rules, severity=_val(result.severity) if result.severity else None,
             event_id=getattr(result, "event_id", None),
@@ -188,7 +205,8 @@ def from_settings(get: Callable[[str], str | None]) -> Guard | None:
     key = (get("AI_DEFENSE_API_KEY") or "").strip()
     if not key:
         return None
-    rules = [r.strip() for r in (get("AI_DEFENSE_RULES") or "").split(",") if r.strip()]
+    raw = (get("AI_DEFENSE_RULES") or "").strip()
+    rules = DEFAULT_RULES if raw.lower() == "default" else [r.strip() for r in raw.split(",") if r.strip()]
     try:
         timeout = int(get("AI_DEFENSE_TIMEOUT") or DEFAULT_TIMEOUT)
     except ValueError:

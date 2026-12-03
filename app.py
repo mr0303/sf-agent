@@ -296,6 +296,8 @@ def ask(text: str, inspect: bool = True) -> None:
         if not verdict.checked:
             notice = (f"Cisco AI Defense could not check this question ({verdict.error}), "
                       "so it was answered without the check.")
+        elif verdict.flagged:
+            notice = verdict.note()
     q = al.parse_question(text, forecast)
     st.session_state.msgs.append({"role": "user", "text": text})
     st.session_state.msgs.append({
@@ -336,7 +338,8 @@ with st.sidebar:
     else:
         ok, err = guard_status(GUARD_KEY, GUARD_CODE)
         if ok:
-            st.caption(f"🛡️ Questions are checked by Cisco AI Defense ({guard.where}).")
+            st.caption(f"🛡️ Questions are checked by Cisco AI Defense ({guard.where}), "
+                       f"using {guard.mode}.")
             if guard.skipped:
                 st.caption("Rules your AI Defense doesn't support were skipped: " + ", ".join(guard.skipped))
         else:
