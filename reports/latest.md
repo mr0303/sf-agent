@@ -1,6 +1,6 @@
 # Stock agent — 1 to 3 month outlook, S&P 500
 
-**Prices as of Fri 04 Dec 2026** · 498 stocks scored · report made 2026-12-05 03:54 UTC
+**Prices as of Fri 04 Dec 2026** · 498 stocks scored · report made 2026-12-05 12:41 UTC
 
 > This is a statistical estimate from past prices. It is not financial advice and it will often be wrong. Do your own checks before trading.
 
@@ -10,7 +10,7 @@ Back-test verdict for each forecast (rank correlation: 0 = no skill, +0.05 = goo
 
 - **1 month:** Weak edge in the back-test, not statistically solid. Treat the ranking as a hint, not a signal. (+0.018)
 - **2 months:** Weak edge in the back-test, not statistically solid. Treat the ranking as a hint, not a signal. (+0.022)
-- **3 months:** No real edge in the back-test. Treat these forecasts as no better than chance. (-0.004)
+- **3 months:** No real edge in the back-test. Treat these forecasts as no better than chance. (-0.002)
 
 1-month model: +0.027 with prices only, +0.018 with fundamentals and earnings added.
 
@@ -28,51 +28,51 @@ Back-test verdict for each forecast (rank correlation: 0 = no skill, +0.05 = goo
 
 | Rank | Ticker | Company | Sector | Price now | Expected in 1 month | Likely range (8 in 10) | Chance up | Vs average stock | Analyst target (Yahoo) |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | **P** | Everpure | Information Technology | $112.41 | $117.21 (+4.3%) | $89.52 to $152.63 | 59% | +3.2% | $150.72 (+34%) |
-| 2 | **DELL** | Dell Technologies | Information Technology | $355.17 | $367.94 (+3.6%) | $274.34 to $490.62 | 57% | +2.5% | $476.16 (+34%) |
-| 3 | **OKTA** | Okta, Inc. | Information Technology | $228.41 | $236.39 (+3.5%) | $186.96 to $297.50 | 58% | +2.4% | $224.83 (-2%) |
-| 4 | **SNDK** | Sandisk | Information Technology | $102.46 | $105.69 (+3.2%) | $76.33 to $145.40 | 56% | +2.0% | $236.00 (+130%) |
-| 5 | **LRCX** | Lam Research | Information Technology | $196.50 | $201.91 (+2.8%) | $156.64 to $258.96 | 56% | +1.7% | $357.40 (+82%) |
-| 6 | **FLEX** | Flex Ltd. | Information Technology | $73.98 | $75.97 (+2.7%) | $57.87 to $99.19 | 56% | +1.6% | $144.82 (+96%) |
-| 7 | **NTAP** | NetApp | Information Technology | $172.42 | $177.03 (+2.7%) | $145.11 to $215.11 | 58% | +1.6% | $205.20 (+19%) |
-| 8 | **TER** | Teradyne | Information Technology | $235.60 | $241.77 (+2.6%) | $183.93 to $316.10 | 56% | +1.5% | $394.00 (+67%) |
+| 1 | **P** | Everpure | Information Technology | $112.41 | $117.21 (+4.3%) | $89.52 to $152.62 | 59% | +3.2% | $150.72 (+34%) |
+| 2 | **DELL** | Dell Technologies | Information Technology | $355.17 | $367.94 (+3.6%) | $274.34 to $490.58 | 57% | +2.5% | $476.16 (+34%) |
+| 3 | **OKTA** | Okta, Inc. | Information Technology | $228.41 | $236.39 (+3.5%) | $186.96 to $297.48 | 58% | +2.4% | $224.83 (-2%) |
+| 4 | **SNDK** | Sandisk | Information Technology | $102.46 | $105.69 (+3.2%) | $76.33 to $145.39 | 56% | +2.0% | $236.00 (+130%) |
+| 5 | **LRCX** | Lam Research | Information Technology | $196.50 | $201.91 (+2.8%) | $156.65 to $258.94 | 56% | +1.7% | $357.40 (+82%) |
+| 6 | **FLEX** | Flex Ltd. | Information Technology | $73.98 | $75.97 (+2.7%) | $57.87 to $99.18 | 56% | +1.6% | $144.82 (+96%) |
+| 7 | **NTAP** | NetApp | Information Technology | $172.42 | $177.03 (+2.7%) | $145.11 to $215.10 | 58% | +1.6% | $205.20 (+19%) |
+| 8 | **TER** | Teradyne | Information Technology | $235.60 | $241.77 (+2.6%) | $183.93 to $316.08 | 56% | +1.5% | $394.00 (+67%) |
 | 9 | **SMCI** | Supermicro | Information Technology | $24.53 | $25.17 (+2.6%) | $19.47 to $32.36 | 56% | +1.5% | $43.60 (+78%) |
-| 10 | **COIN** | Coinbase | Financials | $91.32 | $93.68 (+2.6%) | $74.57 to $117.17 | 57% | +1.5% | $187.74 (+106%) |
-| 11 | **STX** | Seagate Technology | Information Technology | $543.12 | $557.16 (+2.6%) | $423.44 to $729.14 | 55% | +1.5% | $979.00 (+80%) |
-| 12 | **KLAC** | KLA Corporation | Information Technology | $145.65 | $149.38 (+2.6%) | $118.38 to $187.63 | 56% | +1.5% | $215.00 (+48%) |
-| 13 | **LITE** | Lumentum | Information Technology | $577.87 | $592.66 (+2.6%) | $424.73 to $821.52 | 55% | +1.5% | $1,026.03 (+78%) |
-| 14 | **HPQ** | HP Inc. | Information Technology | $31.50 | $32.30 (+2.6%) | $27.03 to $38.46 | 58% | +1.5% | $27.55 (-13%) |
-| 15 | **JBL** | Jabil ⚠️ earnings 2026-12-16 | Information Technology | $245.68 | $251.90 (+2.5%) | $208.56 to $303.11 | 58% | +1.4% | $406.11 (+65%) |
-| 16 | **ORCL** | Oracle Corporation ⚠️ earnings 2026-12-14 | Information Technology | $97.52 | $99.97 (+2.5%) | $80.42 to $123.75 | 57% | +1.4% | $236.18 (+142%) |
-| 17 | **MU** | Micron Technology ⚠️ earnings 2026-12-17 | Information Technology | $727.08 | $745.13 (+2.5%) | $565.61 to $976.26 | 55% | +1.4% | $1,499.69 (+106%) |
+| 10 | **COIN** | Coinbase | Financials | $91.32 | $93.68 (+2.6%) | $74.57 to $117.16 | 57% | +1.5% | $185.55 (+103%) |
+| 11 | **STX** | Seagate Technology | Information Technology | $543.12 | $557.16 (+2.6%) | $423.44 to $729.09 | 55% | +1.5% | $979.00 (+80%) |
+| 12 | **KLAC** | KLA Corporation | Information Technology | $145.65 | $149.38 (+2.6%) | $118.39 to $187.62 | 56% | +1.5% | $215.00 (+48%) |
+| 13 | **LITE** | Lumentum | Information Technology | $577.87 | $592.66 (+2.6%) | $424.74 to $821.45 | 55% | +1.5% | $1,026.03 (+78%) |
+| 14 | **HPQ** | HP Inc. | Information Technology | $31.50 | $32.30 (+2.6%) | $27.04 to $38.46 | 58% | +1.5% | $27.55 (-13%) |
+| 15 | **JBL** | Jabil ⚠️ earnings 2026-12-16 | Information Technology | $245.68 | $251.90 (+2.5%) | $208.56 to $303.09 | 58% | +1.4% | $406.11 (+65%) |
+| 16 | **ORCL** | Oracle Corporation ⚠️ earnings 2026-12-14 | Information Technology | $97.52 | $99.97 (+2.5%) | $80.42 to $123.74 | 57% | +1.4% | $236.18 (+142%) |
+| 17 | **MU** | Micron Technology ⚠️ earnings 2026-12-17 | Information Technology | $727.08 | $745.13 (+2.5%) | $565.62 to $976.19 | 55% | +1.4% | $1,499.69 (+106%) |
 | 18 | **HPE** | Hewlett Packard Enterprise | Information Technology | $46.22 | $47.36 (+2.5%) | $36.25 to $61.56 | 55% | +1.4% | $64.77 (+40%) |
-| 19 | **WDC** | Western Digital | Information Technology | $315.64 | $323.26 (+2.4%) | $246.37 to $421.88 | 55% | +1.3% | $571.50 (+81%) |
-| 20 | **AMAT** | Applied Materials | Information Technology | $321.60 | $329.18 (+2.4%) | $259.73 to $415.23 | 56% | +1.3% | $553.60 (+72%) |
+| 19 | **WDC** | Western Digital | Information Technology | $315.64 | $323.26 (+2.4%) | $246.37 to $421.85 | 55% | +1.3% | $571.50 (+81%) |
+| 20 | **AMAT** | Applied Materials | Information Technology | $321.60 | $329.18 (+2.4%) | $259.73 to $415.20 | 56% | +1.3% | $553.60 (+72%) |
 
 ## Bottom 20: the model expects these to do worst
 
 | Rank | Ticker | Company | Sector | Price now | Expected in 1 month | Likely range (8 in 10) | Chance up | Vs average stock | Analyst target (Yahoo) |
 |---|---|---|---|---|---|---|---|---|---|
-| 498 | **BDX** | Becton Dickinson | Health Care | $217.58 | $217.17 (-0.2%) | $197.46 to $238.40 | 50% | -1.3% | $226.14 (+4%) |
-| 497 | **EW** | Edwards Lifesciences | Health Care | $107.67 | $107.55 (-0.1%) | $97.16 to $118.81 | 50% | -1.2% | $114.20 (+6%) |
-| 496 | **WAT** | Waters Corporation | Health Care | $486.44 | $485.99 (-0.1%) | $434.19 to $542.75 | 50% | -1.2% | $505.46 (+4%) |
+| 498 | **BDX** | Becton Dickinson | Health Care | $217.58 | $217.23 (-0.2%) | $197.51 to $238.45 | 50% | -1.2% | $227.73 (+5%) |
+| 497 | **EW** | Edwards Lifesciences | Health Care | $107.67 | $107.55 (-0.1%) | $97.16 to $118.81 | 50% | -1.2% | $114.57 (+6%) |
+| 496 | **WAT** | Waters Corporation | Health Care | $486.44 | $486.11 (-0.1%) | $434.30 to $542.87 | 50% | -1.1% | $505.46 (+4%) |
 | 495 | **PEG** | Public Service Enterprise Gr | Utilities | $76.26 | $76.24 (+0.0%) | $69.88 to $83.04 | 50% | -1.1% | $81.39 (+7%) |
 | 494 | **MDT** | Medtronic | Health Care | $94.06 | $94.06 (+0.0%) | $84.29 to $104.74 | 51% | -1.1% | $108.00 (+15%) |
-| 493 | **DGX** | Quest Diagnostics | Health Care | $270.37 | $270.43 (+0.0%) | $246.16 to $296.55 | 51% | -1.0% | $257.53 (-5%) |
-| 492 | **LH** | Labcorp | Health Care | $381.83 | $381.94 (+0.0%) | $343.99 to $423.21 | 51% | -1.0% | $391.00 (+2%) |
-| 491 | **KO** | Coca-Cola Company (The) | Consumer Staples | $95.72 | $95.76 (+0.0%) | $88.19 to $103.81 | 51% | -1.0% | $99.76 (+4%) |
-| 490 | **TSN** | Tyson Foods | Consumer Staples | $63.52 | $63.55 (+0.0%) | $57.24 to $70.41 | 51% | -1.0% | $66.92 (+5%) |
-| 489 | **PG** | Procter & Gamble | Consumer Staples | $175.88 | $175.97 (+0.1%) | $160.99 to $192.01 | 51% | -1.0% | $177.96 (+1%) |
-| 488 | **KR** | Kroger | Consumer Staples | $70.30 | $70.34 (+0.1%) | $62.44 to $79.04 | 51% | -1.0% | $72.30 (+3%) |
+| 493 | **KO** | Coca-Cola Company (The) | Consumer Staples | $95.72 | $95.76 (+0.0%) | $88.19 to $103.81 | 51% | -1.0% | $99.76 (+4%) |
+| 492 | **TSN** | Tyson Foods | Consumer Staples | $63.52 | $63.55 (+0.0%) | $57.24 to $70.41 | 51% | -1.0% | $66.92 (+5%) |
+| 491 | **DGX** | Quest Diagnostics | Health Care | $270.37 | $270.50 (+0.0%) | $246.22 to $296.61 | 51% | -1.0% | $257.53 (-5%) |
+| 490 | **PG** | Procter & Gamble | Consumer Staples | $175.88 | $175.97 (+0.1%) | $160.99 to $192.01 | 51% | -1.0% | $177.96 (+1%) |
+| 489 | **KR** | Kroger | Consumer Staples | $70.30 | $70.34 (+0.1%) | $62.44 to $79.04 | 51% | -1.0% | $72.30 (+3%) |
+| 488 | **LH** | Labcorp | Health Care | $381.83 | $382.04 (+0.1%) | $344.07 to $423.30 | 51% | -1.0% | $391.00 (+2%) |
 | 487 | **EIX** | Edison International | Utilities | $64.37 | $64.42 (+0.1%) | $58.89 to $70.33 | 51% | -1.0% | $64.25 (+0%) |
-| 486 | **A** | Agilent Technologies | Health Care | $184.37 | $184.57 (+0.1%) | $164.43 to $206.72 | 51% | -1.0% | $199.44 (+8%) |
-| 485 | **JNJ** | Johnson & Johnson | Health Care | $268.29 | $268.60 (+0.1%) | $242.75 to $296.61 | 51% | -1.0% | $279.94 (+4%) |
+| 486 | **JNJ** | Johnson & Johnson | Health Care | $268.29 | $268.60 (+0.1%) | $242.75 to $296.61 | 51% | -1.0% | $279.94 (+4%) |
+| 485 | **A** | Agilent Technologies | Health Care | $184.37 | $184.62 (+0.1%) | $164.47 to $206.76 | 51% | -0.9% | $199.44 (+8%) |
 | 484 | **UHS** | Universal Health Services | Health Care | $178.05 | $178.31 (+0.1%) | $155.28 to $204.20 | 51% | -0.9% | $195.06 (+10%) |
-| 483 | **RMD** | ResMed | Health Care | $239.68 | $240.06 (+0.2%) | $213.78 to $268.94 | 51% | -0.9% | $264.33 (+10%) |
-| 482 | **CHD** | Church & Dwight | Consumer Staples | $114.27 | $114.45 (+0.2%) | $104.90 to $124.66 | 52% | -0.9% | $111.83 (-2%) |
-| 481 | **WELL** | Welltower | Real Estate | $254.11 | $254.54 (+0.2%) | $231.52 to $279.34 | 51% | -0.9% | $266.68 (+5%) |
-| 480 | **ED** | Consolidated Edison | Utilities | $121.69 | $121.92 (+0.2%) | $111.95 to $132.56 | 52% | -0.9% | $112.91 (-7%) |
-| 479 | **AWK** | American Water Works | Utilities | $157.04 | $157.34 (+0.2%) | $143.20 to $172.55 | 52% | -0.9% | $141.40 (-10%) |
+| 483 | **RMD** | ResMed | Health Care | $239.68 | $240.06 (+0.2%) | $213.78 to $268.93 | 51% | -0.9% | $264.33 (+10%) |
+| 482 | **AWK** | American Water Works | Utilities | $157.04 | $157.29 (+0.2%) | $143.15 to $172.49 | 51% | -0.9% | $141.40 (-10%) |
+| 481 | **CHD** | Church & Dwight | Consumer Staples | $114.27 | $114.45 (+0.2%) | $104.90 to $124.66 | 52% | -0.9% | $111.83 (-2%) |
+| 480 | **WELL** | Welltower | Real Estate | $254.11 | $254.54 (+0.2%) | $231.51 to $279.33 | 52% | -0.9% | $266.68 (+5%) |
+| 479 | **ED** | Consolidated Edison | Utilities | $121.69 | $121.92 (+0.2%) | $111.95 to $132.56 | 52% | -0.9% | $112.91 (-7%) |
 
 ## A closer look at the top 10
 
@@ -91,10 +91,10 @@ Back-test verdict for each forecast (rank correlation: 0 = no skill, +0.05 = goo
 - **Price facts:** 12-month trend +182%, last month -5%, yearly volatility 100%.
 - **Fundamentals (SEC filings):** P/E 20.4, price/sales 1.5, sales +49% vs a year ago, gross margin 20%.
 - **Last earnings:** 2026-11-24, stock moved -10.5% vs the market over 3 days; quarterly profit well above a year ago; beat analyst EPS estimate by 43%.
-- **Yahoo Finance:** size $225.8B, forward P/E 11.6, analysts say "buy" (25 analysts), next earnings 2027-02-25.
+- **Yahoo Finance:** size $225.8B, forward P/E 10.2, analysts say "buy" (25 analysts), next earnings 2027-02-25.
+- News: [Michael Dell Says Its Infrastructure Business Is “Roughly 4 Times Larger” Than Its Nearest Rival. It Trades at 11x Earnings](https://www.tikr.com/blog/michael-dell-says-its-infrastructure-business-is-roughly-4-times-larger-than-its-nearest-rival-it-trades-at-11x-earnings?ref=yahoofinance&tlnk=yf-261205-85w2xg6r) (TIKR — 2026-12-05)
 - News: [Jim Cramer sends strong signal on 3 popular AI stocks](https://www.thestreet.com/investing/jim-cramer-sends-strong-signal-on-3-popular-ai-stocks) (TheStreet — 2026-12-04)
 - News: [5 Best Fidelity ETFs to Buy Now](https://www.kiplinger.com/investing/etfs/best-fidelity-etfs) (Kiplinger — 2026-12-04)
-- News: [This Is the Year's Top Stock -- and It's Not Even Close](https://www.fool.com/investing/2026/12/04/this-is-the-year-s-top-stock-and-it-s-not-even-close/) (Motley Fool — 2026-12-04)
 
 #### OKTA — Okta, Inc.
 - **Why the model picked it:** price above 200-day average; overbought (high RSI); very jumpy lately.
@@ -112,9 +112,9 @@ Back-test verdict for each forecast (rank correlation: 0 = no skill, +0.05 = goo
 - **Fundamentals (SEC filings):** sales +272% vs a year ago, gross margin 80%, return on equity 107%.
 - **Last earnings:** 2026-10-29, stock moved -15.9% vs the market over 3 days; quarterly profit well above a year ago; beat analyst EPS estimate by 7%.
 - **Yahoo Finance:** size $116.6B, forward P/E 2.9, analysts say "strong buy" (24 analysts), next earnings 2027-02-10.
-- News: [A NAND Warning Hit Micron. Its President Said He Doesn’t “See a Time” Memory Comes Into Balance](https://www.tikr.com/blog/a-nand-warning-hit-micron-its-president-said-he-doesnt-see-a-time-memory-comes-into-balance?ref=yahoofinance&tlnk=yf-261204-mvhvq59g) (TIKR — 2026-12-05)
-- News: [Stock Market Today, Dec. 4: Sandisk Rises Despite Goldman Sachs Target Cut and Competition Headlines](https://www.fool.com/coverage/stock-market-today/2026/12/04/stock-market-today-dec-4-sandisk-rises-despite-goldman-sachs-target-cut-and-competition-headlines/) (Motley Fool — 2026-12-04)
-- News: [Trump’s Team “Could Not Clear a Path” for SK Hynix’s $45 Billion New York Plant. Micron’s U.S. Expansion Stands Alone](https://www.tikr.com/blog/trumps-team-could-not-clear-a-path-for-sk-hynixs-45-billion-new-york-plant-microns-u-s-expansion-stands-alone?ref=yahoofinance&tlnk=yf-261204-98xfjpg7) (TIKR — 2026-12-04)
+- News: [Kioxia Files for a U.S. Listing as Micron Stock Sits 42% Below Its High](https://247wallst.com/investing/2026/12/05/kioxia-files-for-a-u-s-listing-as-micron-stock-sits-42-below-its-high/) (24/7 Wall St. — 2026-12-05)
+- News: [Micron and Sandisk Can't Make AI Memory Chips Without This Equipment Company. Here's Why Its Stock Could Soar.](https://www.fool.com/investing/2026/12/05/micron-and-sandisk-can-t-make-ai-memory-chips-without-this-growth-stock-here-s-why-it-could-soar/) (Motley Fool — 2026-12-05)
+- News: [Forget Micron: Kioxia’s U.S. Listing Hits Sandisk, Which Owns 49.9% of Their Shared Flash Venture](https://www.tikr.com/blog/forget-micron-kioxias-u-s-listing-hits-sandisk-which-owns-49-9-of-their-shared-flash-venture?ref=yahoofinance&tlnk=yf-261205-6wcq8jvm) (TIKR — 2026-12-05)
 
 #### LRCX — Lam Research
 - **Why the model picked it:** weak 6-month trend; weak last 3 months; dip in the last month.
@@ -122,9 +122,9 @@ Back-test verdict for each forecast (rank correlation: 0 = no skill, +0.05 = goo
 - **Fundamentals (SEC filings):** P/E 29.2, price/sales 9.4, sales +33% vs a year ago, gross margin 51%, return on equity 61%.
 - **Last earnings:** 2026-10-21, stock moved -12.0% vs the market over 3 days; quarterly profit well above a year ago; beat analyst EPS estimate by 1%.
 - **Yahoo Finance:** size $245.5B, forward P/E 16.0, analysts say "strong buy" (30 analysts), next earnings 2027-01-27.
+- News: [Applied Materials Is Up 20% in a Year. Stacy Rasgon Says Investors Price In “a Peak Capex Probably in 2027”](https://www.tikr.com/blog/applied-materials-is-up-20-in-a-year-stacy-rasgon-says-investors-price-in-a-peak-capex-probably-in-2027?ref=yahoofinance&tlnk=yf-261205-42pjqhxq) (TIKR — 2026-12-05)
+- News: [Micron and Sandisk Can't Make AI Memory Chips Without This Equipment Company. Here's Why Its Stock Could Soar.](https://www.fool.com/investing/2026/12/05/micron-and-sandisk-can-t-make-ai-memory-chips-without-this-growth-stock-here-s-why-it-could-soar/) (Motley Fool — 2026-12-05)
 - News: [3 Semiconductor Stocks Riding TSMC Arizona Spending Including Lam Research Stock](https://finance.yahoo.com/technology/articles/3-semiconductor-stocks-riding-tsmc-221139247.html) (Simply Wall St. — 2026-12-04)
-- News: [Why Lam Research (LRCX) Dipped More Than Broader Market Today](https://finance.yahoo.com/markets/stocks/articles/why-lam-research-lrcx-dipped-214504556.html) (Zacks — 2026-12-04)
-- News: [Lam Research Stocks Drop 6.4% as Chip Equipment Joins AI Selloff](https://finance.yahoo.com/markets/stocks/articles/lam-research-stocks-drop-6-190152349.html) (GuruFocus.com — 2026-12-04)
 
 #### FLEX — Flex Ltd.
 - **Why the model picked it:** weak 6-month trend; weak last 3 months; moves more than the market.
@@ -164,7 +164,7 @@ Back-test verdict for each forecast (rank correlation: 0 = no skill, +0.05 = goo
 - **Yahoo Finance:** size $16.2B, forward P/E 3.5, analysts say "hold" (15 analysts), next earnings 2027-02-02.
 - News: [Nvidia delays quarterly filing, citing CEO Jensen Huang's affairs with employees](https://finance.yahoo.com/technology/article/nvidia-delays-quarterly-filing-citing-ceo-jensen-huangs-affairs-with-employees-222314847.html) (Yahoo Finance — 2026-12-04)
 - News: [Nvidia delays SEC quarterly report as it probes Huang's affairs](https://www.cbsnews.com/news/nvidia-delays-sec-quarterly-report-material-weaknesses-internal-controls-jensen-huang/) (CBS News — 2026-12-05)
-- News: [Nvidia Delays Quarterly Report Due to Material Weaknesses in Internal Controls](https://www.wsj.com/finance/regulation/nvidia-delays-quarterly-report-due-to-material-weaknesses-in-internal-controls-4543b645?siteid=yhoof2&yptr=yahoo) (The Wall Street Journal — 2026-12-05)
+- News: [Michael Dell Says Its Infrastructure Business Is “Roughly 4 Times Larger” Than Its Nearest Rival. It Trades at 11x Earnings](https://www.tikr.com/blog/michael-dell-says-its-infrastructure-business-is-roughly-4-times-larger-than-its-nearest-rival-it-trades-at-11x-earnings?ref=yahoofinance&tlnk=yf-261205-85w2xg6r) (TIKR — 2026-12-05)
 
 #### COIN — Coinbase
 - **Why the model picked it:** dip in the last month; weak last 3 months; moves more than the market.
@@ -172,9 +172,9 @@ Back-test verdict for each forecast (rank correlation: 0 = no skill, +0.05 = goo
 - **Fundamentals (SEC filings):** losing money (no P/E), price/sales 4.7, sales -27% vs a year ago, return on equity -5%.
 - **Last earnings:** 2026-10-29, stock moved -9.4% vs the market over 3 days; quarterly profit a bit above a year ago; beat analyst EPS estimate by 100%.
 - **Yahoo Finance:** size $24.2B, forward P/E 36.1, analysts say "buy" (36 analysts), next earnings 2027-02-11.
-- News: [Why Coinbase declared a 'code red' and what happens next](https://finance.yahoo.com/markets/crypto/article/why-coinbase-declared-a-code-red-and-what-happens-next-183002011.html) (Yahoo Finance — 2026-12-04)
-- News: [Cathie Wood's ARK buys Coinbase, and Circle and sells Cloudflare](https://finance.yahoo.com/video/cathie-woods-ark-buys-coinbase-180000004.html) (Yahoo Finance Video — 2026-12-04)
-- News: [Bitcoin developers set a January deadline to go quantum-proof](https://finance.yahoo.com/video/bitcoin-developers-set-a-january-deadline-to-go-quantum-proof-173241781.html) (Yahoo Finance Video — 2026-12-04)
+- News: [Could Coinbase Really Climb %71? Goldman Sachs Just Cut Its Target for the Third Time Since October](https://www.tikr.com/blog/could-coinbase-really-climb-%71-goldman-sachs-just-cut-its-target-for-the-third-time-since-october?ref=yahoofinance&tlnk=yf-261205-jrpgfmj2) (TIKR — 2026-12-05)
+- News: [Crypto Companies Rush to Become Quantum Resistant as Bitcoin Sell-Off Deepens](https://coingape.com/block-of-fame/pulse/crypto-companies-rush-to-become-quantum-resistant-as-bitcoin-sell-off-deepens/) (CoinGape — 2026-12-05)
+- News: [Elon Musk agrees Bitcoin can recover from crash](https://www.thestreet.com/crypto/markets/elon-musk-agrees-bitcoin-can-recover-from-crash) (TheStreet — 2026-12-05)
 
 ## Longer view: top 20 for the next 3 months
 
@@ -182,26 +182,26 @@ From a separate model trained for 3 months ahead. Its ranking can differ from th
 
 | Rank | Ticker | Company | Sector | Price now | Expected in 3 months | Likely range (8 in 10) | Chance up | Vs average stock | 1-month rank |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | **DELL** | Dell Technologies | Information Technology | $355.17 | $392.58 (+10.5%) | $243.22 to $616.54 | 60% | +6.9% | 2 |
-| 2 | **P** | Everpure | Information Technology | $112.41 | $123.40 (+9.8%) | $79.51 to $186.74 | 61% | +6.2% | 1 |
-| 3 | **HPE** | Hewlett Packard Enterprise | Information Technology | $46.22 | $50.27 (+8.8%) | $32.50 to $75.85 | 60% | +5.2% | 18 |
-| 4 | **MRNA** | Moderna | Health Care | $253.34 | $275.42 (+8.7%) | $177.52 to $416.70 | 60% | +5.2% | 39 |
-| 5 | **SNDK** | Sandisk | Information Technology | $102.46 | $110.68 (+8.0%) | $65.10 to $182.56 | 57% | +4.5% | 4 |
-| 6 | **COIN** | Coinbase | Financials | $91.32 | $98.51 (+7.9%) | $67.90 to $139.92 | 60% | +4.4% | 10 |
-| 7 | **XYZ** | Block, Inc. | Financials | $76.94 | $82.80 (+7.6%) | $63.52 to $106.31 | 64% | +4.1% | 25 |
-| 8 | **IT** | Gartner | Information Technology | $189.74 | $204.03 (+7.5%) | $153.12 to $267.43 | 63% | +4.0% | 21 |
-| 9 | **VRT** | Vertiv | Industrials | $191.54 | $205.73 (+7.4%) | $135.13 to $305.78 | 59% | +3.9% | 36 |
-| 10 | **AMD** | Advanced Micro Devices | Information Technology | $451.14 | $484.27 (+7.3%) | $305.86 to $746.84 | 58% | +3.9% | 33 |
-| 11 | **LITE** | Lumentum | Information Technology | $577.87 | $620.27 (+7.3%) | $360.25 to $1,035.25 | 57% | +3.9% | 13 |
-| 12 | **HPQ** | HP Inc. | Information Technology | $31.50 | $33.80 (+7.3%) | $25.28 to $44.45 | 62% | +3.8% | 14 |
-| 13 | **OKTA** | Okta, Inc. | Information Technology | $228.41 | $245.02 (+7.3%) | $167.13 to $351.44 | 59% | +3.8% | 3 |
-| 14 | **LRCX** | Lam Research | Information Technology | $196.50 | $210.75 (+7.3%) | $139.30 to $311.38 | 59% | +3.8% | 5 |
-| 15 | **SMCI** | Supermicro | Information Technology | $24.53 | $26.31 (+7.2%) | $17.32 to $39.03 | 58% | +3.8% | 9 |
-| 16 | **CDW** | CDW Corporation | Information Technology | $183.99 | $197.33 (+7.2%) | $148.03 to $258.75 | 62% | +3.8% | 52 |
-| 17 | **TER** | Teradyne | Information Technology | $235.60 | $252.58 (+7.2%) | $161.70 to $384.61 | 58% | +3.7% | 8 |
-| 18 | **NTAP** | NetApp | Information Technology | $172.42 | $184.77 (+7.2%) | $133.61 to $250.83 | 61% | +3.7% | 7 |
-| 19 | **FLEX** | Flex Ltd. | Information Technology | $73.98 | $79.22 (+7.1%) | $50.83 to $120.38 | 58% | +3.6% | 6 |
-| 20 | **STX** | Seagate Technology | Information Technology | $543.12 | $580.60 (+6.9%) | $371.09 to $885.42 | 57% | +3.4% | 11 |
+| 1 | **DELL** | Dell Technologies | Information Technology | $355.17 | $392.69 (+10.6%) | $243.27 to $616.63 | 60% | +7.0% | 2 |
+| 2 | **P** | Everpure | Information Technology | $112.41 | $123.34 (+9.7%) | $79.48 to $186.64 | 60% | +6.2% | 1 |
+| 3 | **HPE** | Hewlett Packard Enterprise | Information Technology | $46.22 | $50.28 (+8.8%) | $32.50 to $75.85 | 60% | +5.2% | 18 |
+| 4 | **MRNA** | Moderna | Health Care | $253.34 | $275.33 (+8.7%) | $177.46 to $416.51 | 60% | +5.2% | 39 |
+| 5 | **SNDK** | Sandisk | Information Technology | $102.46 | $110.61 (+8.0%) | $65.05 to $182.42 | 57% | +4.5% | 4 |
+| 6 | **COIN** | Coinbase | Financials | $91.32 | $98.39 (+7.7%) | $67.81 to $139.73 | 60% | +4.2% | 10 |
+| 7 | **XYZ** | Block, Inc. | Financials | $76.94 | $82.78 (+7.6%) | $63.50 to $106.28 | 64% | +4.1% | 25 |
+| 8 | **IT** | Gartner | Information Technology | $189.74 | $203.96 (+7.5%) | $153.07 to $267.32 | 63% | +4.0% | 21 |
+| 9 | **VRT** | Vertiv | Industrials | $191.54 | $205.68 (+7.4%) | $135.09 to $305.68 | 59% | +3.9% | 36 |
+| 10 | **LITE** | Lumentum | Information Technology | $577.87 | $620.15 (+7.3%) | $360.17 to $1,034.91 | 57% | +3.8% | 13 |
+| 11 | **HPQ** | HP Inc. | Information Technology | $31.50 | $33.80 (+7.3%) | $25.28 to $44.45 | 62% | +3.8% | 14 |
+| 12 | **SMCI** | Supermicro | Information Technology | $24.53 | $26.32 (+7.3%) | $17.32 to $39.03 | 58% | +3.8% | 9 |
+| 13 | **AMD** | Advanced Micro Devices | Information Technology | $451.14 | $483.87 (+7.3%) | $305.60 to $746.13 | 58% | +3.8% | 33 |
+| 14 | **CDW** | CDW Corporation | Information Technology | $183.99 | $197.32 (+7.2%) | $148.02 to $258.72 | 62% | +3.8% | 53 |
+| 15 | **OKTA** | Okta, Inc. | Information Technology | $228.41 | $244.91 (+7.2%) | $167.04 to $351.24 | 59% | +3.7% | 3 |
+| 16 | **NTAP** | NetApp | Information Technology | $172.42 | $184.86 (+7.2%) | $133.67 to $250.93 | 61% | +3.7% | 7 |
+| 17 | **LRCX** | Lam Research | Information Technology | $196.50 | $210.63 (+7.2%) | $139.22 to $311.17 | 58% | +3.7% | 5 |
+| 18 | **TER** | Teradyne | Information Technology | $235.60 | $252.52 (+7.2%) | $161.65 to $384.47 | 58% | +3.7% | 8 |
+| 19 | **FLEX** | Flex Ltd. | Information Technology | $73.98 | $79.21 (+7.1%) | $50.82 to $120.34 | 58% | +3.6% | 6 |
+| 20 | **IP** | International Paper | Materials | $32.73 | $34.98 (+6.9%) | $27.74 to $43.51 | 65% | +3.4% | 32 |
 
 ## Back-test: how the model did on past data
 
@@ -211,9 +211,9 @@ Each horizon has its own model, trained and tested the same honest way. Test per
 
 | Forecast | Periods tested | Rank correlation | Prices only | Top 20 vs average | Top 20 beat average | Bottom 20 vs average | Inside likely range |
 |---|---|---|---|---|---|---|---|
-| 1 month | 74 | +0.018 (t 0.8) | +0.027 | +1.80% | 61% | -0.42% | 78% |
-| 2 months | 37 | +0.022 (t 0.7) | +0.035 | +3.80% | 70% | -0.10% | 77% |
-| 3 months | 24 | -0.004 (t -0.1) | +0.004 | +4.48% | 71% | +1.36% | 80% |
+| 1 month | 74 | +0.018 (t 0.8) | +0.027 | +1.92% | 62% | -0.37% | 78% |
+| 2 months | 37 | +0.022 (t 0.7) | +0.035 | +3.94% | 70% | -0.03% | 77% |
+| 3 months | 24 | -0.002 (t -0.1) | +0.004 | +4.61% | 71% | +1.46% | 80% |
 
 ### Prices only vs prices + fundamentals + earnings
 
@@ -222,10 +222,10 @@ Adding fundamentals and earnings data made **little difference** in the back-tes
 | Question | Prices only | With fundamentals + earnings |
 |---|---|---|
 | Did higher-ranked stocks do better? (rank correlation) | +0.027 (t 1.1) | +0.018 (t 0.8) |
-| Months where the ranking pointed the right way | 55% | 57% |
-| Top 20 vs the average stock, per month | +2.06% | +1.80% |
-| Months the top 20 beat the average | 62% | 61% |
-| Bottom 20 vs the average stock, per month | -0.08% | -0.42% |
+| Months where the ranking pointed the right way | 57% | 57% |
+| Top 20 vs the average stock, per month | +2.25% | +1.92% |
+| Months the top 20 beat the average | 62% | 62% |
+| Bottom 20 vs the average stock, per month | -0.07% | -0.37% |
 | Price landed inside the 'likely range' | 78% | 78% |
 
 ### Details for the 1-month model
@@ -238,9 +238,9 @@ Test period: Sep 2020 to Nov 2026 (74 monthly forecasts). Each forecast used onl
 |---|---|---|
 | Did higher-ranked stocks do better? (rank correlation) | +0.018 (t-stat 0.8) | Above +0.02, t-stat above 2 |
 | Months where the ranking pointed the right way | 57% | Clearly above 50% |
-| Top 20 picks vs the average stock, per month | +1.80% | Positive |
-| Months the top 20 beat the average stock | 61% | Clearly above 50% |
-| Bottom 20 picks vs the average stock, per month | -0.42% | Negative |
+| Top 20 picks vs the average stock, per month | +1.92% | Positive |
+| Months the top 20 beat the average stock | 62% | Clearly above 50% |
+| Bottom 20 picks vs the average stock, per month | -0.37% | Negative |
 | Actual price landed inside the 'likely range' | 78% | About 80% |
 
 How the 'chance up' number held up (any stock went up in 56% of months):
@@ -248,21 +248,21 @@ How the 'chance up' number held up (any stock went up in 56% of months):
 | Model said chance up was | Number of forecasts | Actually went up |
 |---|---|---|
 | below 45% | 1 | 0% (too few to judge) |
-| 45% to 55% | 6,757 | 55% |
-| 55% to 65% | 23,091 | 55% |
-| above 65% | 4,531 | 58% |
+| 45% to 55% | 6,712 | 55% |
+| 55% to 65% | 23,197 | 55% |
+| above 65% | 4,470 | 58% |
 
 By year:
 
 | Year | Months | Rank correlation | Top 20 vs average | Bottom 20 vs average |
 |---|---|---|---|---|
-| 2020 | 4 | -0.017 | +7.12% | +0.38% |
-| 2021 | 12 | -0.006 | -1.26% | -0.55% |
-| 2022 | 12 | -0.024 | -0.37% | +0.86% |
+| 2020 | 4 | -0.017 | +7.09% | +0.21% |
+| 2021 | 12 | -0.003 | -1.28% | -0.56% |
+| 2022 | 12 | -0.024 | -0.53% | +0.85% |
 | 2023 | 12 | +0.047 | +3.13% | -1.56% |
-| 2024 | 12 | +0.029 | +3.26% | -0.51% |
-| 2025 | 11 | +0.064 | +2.14% | -0.62% |
-| 2026 | 11 | +0.014 | +2.21% | -0.41% |
+| 2024 | 12 | +0.028 | +3.61% | -0.48% |
+| 2025 | 11 | +0.063 | +2.21% | -0.70% |
+| 2026 | 11 | +0.010 | +2.74% | +0.07% |
 
 ### Which inputs mattered on their own
 
